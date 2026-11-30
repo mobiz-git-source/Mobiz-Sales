@@ -500,9 +500,9 @@ if ((s["supply_type"] ?? '').toString().isNotEmpty) ...[
     return true;
   }
 
- bool _addItem(Map<String, dynamic> data, {int? qty}) {
-  final enteredQty = qty ?? int.tryParse(qtyController.text.trim()) ?? 1;
-  if (!_scanAllowed(data, enteredQty.toDouble())) return false;
+ bool _addItem(Map<String, dynamic> data, {double? qty}) {
+  final enteredQty = qty ?? double.tryParse(qtyController.text.trim()) ?? 1.0;
+  if (!_scanAllowed(data, enteredQty)) return false;
 
   scannedItems.add({
     "product_id": data["product_id"] ?? "",
@@ -682,7 +682,7 @@ Widget _buildManualSelect() {
         const SizedBox(height: 8),
         TextField(
           controller: qtyController,
-          keyboardType: TextInputType.number,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           decoration: _fieldDecoration(
             suffix: unit.isEmpty
@@ -892,7 +892,7 @@ final body = {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Expanded(child: Text("Qty: ${item["qty"]}", style: const TextStyle(fontSize: 13))),
+                          Expanded(child: Text("Qty: ${_fmt(_num(item["qty"]))}", style: const TextStyle(fontSize: 13))),
                           Expanded(child: Text("Unit: ${item["unit_name"]}", style: const TextStyle(fontSize: 13))),
                           Expanded(child: Text("Batch: ${item["batch"]}", style: const TextStyle(fontSize: 13))),
                           Expanded(child: Text("Expiry: ${item["expiry"]}", style: const TextStyle(fontSize: 13))),

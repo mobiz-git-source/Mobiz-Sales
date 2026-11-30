@@ -6,6 +6,12 @@ import 'package:mobizapp/Models/appstate.dart';
 import '../../confg/appconfig.dart';
 import 'AddPicking.dart';
 
+double _toDouble(dynamic v) {
+  if (v == null) return 0;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString()) ?? 0;
+}
+
 int _toInt(dynamic v) {
   if (v == null) return 0;
   if (v is int) return v;
@@ -60,7 +66,7 @@ class _PickingListPageState extends State<PickingListPage> {
 
       return p.invoiceNo.toLowerCase().contains(q) ||
       p.picklistDetail
-    .fold<int>(0, (s, i) => s + i.quantity)
+    .fold<double>(0, (s, i) => s + i.quantity)
    .toString().contains(q) ||
           p.customer_name.toLowerCase().contains(q) ||
           userName.toLowerCase().contains(q);
@@ -349,8 +355,11 @@ Future<void> _confirmAndDelete(PickingDetail item, int picklistId) async {
           itemCount: _filteredPickLists.length,
           itemBuilder: (context, index) {
             final pick = _filteredPickLists[index];
-            final totalQty = pick.picklistDetail.fold<int>(
+            final totalQtyVal = pick.picklistDetail.fold<double>(
                 0, (sum, item) => sum + item.quantity);
+            final totalQty = totalQtyVal == totalQtyVal.roundToDouble()
+                ? totalQtyVal.toInt().toString()
+                : totalQtyVal.toString();
 
             final isExpanded = expandedId == pick.id;
             final pickedQty = (pickingDetails[pick.id] ?? []).fold<double>(
@@ -642,14 +651,14 @@ class User {
 
 class PickListDetail {
   final int id;
-  final int quantity;
+  final double quantity;
   final Map<String, dynamic> raw;
   PickListDetail({required this.id, required this.quantity, required this.raw});
 
     factory PickListDetail.fromJson(Map<String, dynamic> json) {
     return PickListDetail(
       id: _toInt(json['id']),
-      quantity: _toInt(json['quantity']),
+      quantity: _toDouble(json['quantity']),
       raw: json,
     );
   }
