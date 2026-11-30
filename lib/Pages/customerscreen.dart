@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Models/customerdetails.dart';
 import 'package:mobizapp/Pages/customerdetailscreen.dart';
@@ -11,10 +11,11 @@ import 'package:mobizapp/confg/appconfig.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:http/http.dart' as http;
+import 'package:mobizapp/Utilities/location_utils.dart';
 import '../Components/commonwidgets.dart';
 import '../Models/Store_model.dart';
 import '../confg/sizeconfig.dart';
-import 'Mapscreen.dart';
+
 
 class CustomersDataScreen extends StatefulWidget {
   static const routeName = "/CustomersScreen";
@@ -210,14 +211,12 @@ bool _initDone = false;
       ),
     );
   }
-
   Widget _customersCard(Data data) {
-    void _openMapScreen() async {
-      String coordinates = data.location ?? '';
-
-      if (coordinates.isEmpty) {
+    Future<void> _openMapScreen() async {
+      final p = LocationUtils.parse(data.location);
+      if (p == null) {
         Fluttertoast.showToast(
-          msg: "Location are not available",
+          msg: "Location not available for this customer",
           toastLength: Toast.LENGTH_SHORT,
           gravity: ToastGravity.CENTER,
           backgroundColor: Colors.red,
@@ -226,18 +225,10 @@ bool _initDone = false;
         );
         return;
       }
-      List<String> latLngStr = coordinates.split(', ');
-      double latitude = double.parse(latLngStr[0]);
-      double longitude = double.parse(latLngStr[1]);
-      LatLng selectedLocation = LatLng(latitude, longitude);
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => MapScreen(
-            initialLocation: selectedLocation,
-          ),
-        ),
-      );
+      final ok = await LocationUtils.startNavigation(p.lat, p.lng);
+      if (!ok && mounted) {
+        Fluttertoast.showToast(msg: "Could not open Google Maps");
+      }
     }
 
     return InkWell(
@@ -416,10 +407,10 @@ bool _initDone = false;
     try {
       RestDatasource api = RestDatasource();
 
-      dynamic resJson = await api.getDetails(
-          '/api/get_customer?store_id=${AppState().storeId}&route_id=${AppState().routeId}',
-          AppState().token);
-      print('Cust $resJson');
+   dynamic resJson = await api.getDetails(
+    '/api/get_customer?store_id=${AppState().storeId}&route_id=${AppState().routeId}',
+    AppState().token);
+// print('Cust $resJson'); // log nirayunnathu kondu comment cheythu
 
       if (resJson != null &&
           resJson['data'] != null &&

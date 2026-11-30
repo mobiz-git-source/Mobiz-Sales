@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:mobizapp/Utilities/location_utils.dart';
 import 'package:mobizapp/Components/commonwidgets.dart';
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Pages/CustomeSOA.dart';
@@ -130,25 +130,21 @@ String? code;
     ScaffoldMessenger.of(context).showSnackBar(snackBar);
   }
 
-   Future<void> _navigateToLocation() async {
-    print("LOCATION: $location"); // debug, check kazhinj remove cheyyam
-    if (location != null && location!.contains(',')) {
-      final parts = location!.split(',');
-      final lat = double.tryParse(parts[0].trim());
-      final lng = double.tryParse(parts[1].trim());
-      if (lat != null && lng != null) {
-        final uri = Uri.parse(
-            'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving');
-        final opened =
-            await launchUrl(uri, mode: LaunchMode.externalApplication);
-        if (opened) return;
-      }
+  Future<void> _navigateToLocation() async {
+    final p = LocationUtils.parse(location);
+    if (p == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Location not available for this customer')),
+      );
+      return;
     }
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('Location not available for this customer')),
-    );
+    final ok = await LocationUtils.startNavigation(p.lat, p.lng);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open Google Maps')),
+      );
+    }
   }
   Future<void> fetchCustomerIcons() async {
     try {

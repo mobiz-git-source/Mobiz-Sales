@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
-import 'MapScreen.dart'; 
+import 'MapScreen.dart';
+import 'package:mobizapp/Utilities/location_utils.dart';
 import 'package:mobizapp/Components/commonwidgets.dart';
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Pages/customerscreen.dart';
@@ -61,14 +62,41 @@ class _CustomerRegistrationState extends State<CustomerRegistration> {
 
 
 
-void _getLocation() async {
-    Position position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high);
-    setState(() {
-      _latitude = position.latitude;
-      _longitude = position.longitude;
-    });
-    _updateLocationTextField(_latitude!, _longitude!);
+  void _snack(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _getLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        _snack('Please turn on GPS');
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        _snack('Location permission denied');
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _latitude = pos.latitude;
+        _longitude = pos.longitude;
+      });
+      _updateLocationTextField(pos.latitude, pos.longitude);
+    } catch (_) {
+      _snack('Could not get current location');
+    }
   }
 
   Future<void> _openMapPicker() async {
@@ -84,6 +112,7 @@ void _getLocation() async {
         }
         Position pos = await Geolocator.getCurrentPosition(
           desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 10),
         );
         startPoint = LatLng(pos.latitude, pos.longitude);
       } catch (_) {
@@ -147,6 +176,7 @@ void _getLocation() async {
   String? _customercode;
   String? _location;
   String? img;
+  String? _originalLocation;
 int? id;
   String? _selectedRoute;
   String? _selectCuCode;
@@ -183,15 +213,16 @@ int? id;
           _trnController.text = params['trn'] ?? '';
  img = params['cust_image'];
    final existingLoc = params['location']?.toString() ?? '';
+   _originalLocation = existingLoc;
    if (existingLoc.isNotEmpty && existingLoc.contains(',')) {
      _locationController.text = existingLoc;
      _location = existingLoc;
      final parts = existingLoc.split(',');
      _latitude = double.tryParse(parts[0].trim());
      _longitude = double.tryParse(parts[1].trim());
-   } else {
-     _location = 'Tap map icon to pick location';
-   }
+ } else {
+  _location = 'Tap map icon to pick location';
+}
           _selectPaymentTerms =
               params['paymentTerms'] == '' ? null : params['paymentTerms'];
           _selectedProvinceid =
@@ -1038,18 +1069,17 @@ Future<void> _loadInitialData() async {
         'email': _emailController.text,
         'Building': _buildingController.text,
         'Flat_no': _flatNumberController.text,
-        'location': _locationController.text.isNotEmpty
-            ? _locationController.text
-            : _location,
+        'location': LocationUtils.parse(_locationController.text) != null
+            ? _locationController.text.trim()
+            : (_originalLocation ?? ''),
         'trn': _trnController.text,
         'payment_terms': _selectPaymentTerms,
         'route_id': _selectedrouteid,
         'provience_id': _selectedProvinceid,
         'store_id': AppState().storeId,
         if (_creditLimit.text.isNotEmpty) 'credi_limit': _creditLimit.text,
-        if (_creditDays.text.isNotEmpty) 'credi_days': _creditDays.text,
+            if (_creditDays.text.isNotEmpty) 'credi_days': _creditDays.text,
       };
-
       await api.customerRegister(
         AppState().token,
         bodyJson,
