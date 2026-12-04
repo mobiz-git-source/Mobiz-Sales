@@ -42,11 +42,11 @@ class _TransferOptionsPageState extends State<TransferOptionsPage> {
     try {
       // final response = await http.get(
       //   Uri.parse(
-      //       'http://68.183.92.8:3699/api/store_app_icons_store?store_id=9'),
+      //       'https://api.mobiz.ae/api/store_app_icons_store?store_id=9'),
       // );
 final response = await http.get(
   Uri.parse(
-      'http://68.183.92.8:3699/api/store_app_icons_store?store_id=${AppState().storeId}'),
+      'https://api.mobiz.ae/api/store_app_icons_store?store_id=${AppState().storeId}'),
 );
       if (response.statusCode == 200) {
         final data = json.decode(response.body);

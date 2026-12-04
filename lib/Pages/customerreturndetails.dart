@@ -273,7 +273,7 @@ class _CustomerreturndetailState extends State<Customerreturndetail> {
 
   Future<void> fetchReasons() async {
     final response = await http.get(Uri.parse(
-        'http://68.183.92.8:3699/api/get-water-reason?store_id=${AppState().storeId}'));
+        'https://api.mobiz.ae/api/get-water-reason?store_id=${AppState().storeId}'));
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);

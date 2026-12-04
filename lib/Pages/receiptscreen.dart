@@ -1435,7 +1435,7 @@ void _print(ReportData data) async {
   //
   //   try {
   //     // final String baseUrl =
-  //     //     "http://68.183.92.8:3699/api/get_collection_test_report";
+  //     //     "https://api.mobiz.ae/api/get_collection_test_report";
   //
   //     // Build the API URL with query parameters
   //     final Uri apiUrl = Uri.parse(

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 Future<DayClosePendingResponse?> fetchDayClosePendingData(int userId, int storeId) async {
-  final String url = 'http://68.183.92.8:3699/api/get_dayclose_user_pending?user_id=$userId&store_id=$storeId';
+  final String url = 'https://api.mobiz.ae/api/get_dayclose_user_pending?user_id=$userId&store_id=$storeId';
 
   try {
     final response = await http.get(Uri.parse(url));

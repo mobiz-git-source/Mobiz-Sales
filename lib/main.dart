@@ -133,7 +133,7 @@ Future<void> sendTokenToBackend(String token) async {
   if (AppState().userId == null) return; 
   final deviceId = await getDeviceId();
 
-  const url = "http://68.183.92.8:3699/api/update-fcm-token";
+  const url = "https://api.mobiz.ae/api/update-fcm-token";
   final body = {
     "user_id": AppState().userId,
     "fcm_token": token,

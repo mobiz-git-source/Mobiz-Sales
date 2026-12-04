@@ -23,9 +23,9 @@ class RestDatasource {
   late String Product_URL;
 
   RestDatasource() {
-    BASE_URL = "http://68.183.92.8:3699";
+    BASE_URL = "https://api.mobiz.ae";
     Image_URL = "https://erpadmin.mobiz.ae";
-   Product_URL = "http://68.183.92.8:3699";
+   Product_URL = "https://api.mobiz.ae";
   }
 
   Future<String> _timeZone() async {

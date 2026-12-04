@@ -94,7 +94,7 @@ class _PickingListPageState extends State<PickingListPage> {
 
     final storeId = AppState().storeId;
     final url = Uri.parse(
-        'http://68.183.92.8:3699/api/picklists-pending?store_id=$storeId');
+        'https://api.mobiz.ae/api/picklists-pending?store_id=$storeId');
     debugPrint('REQUEST URL: $url');
 
     try {
@@ -124,7 +124,7 @@ class _PickingListPageState extends State<PickingListPage> {
   }
  Future<void> fetchPickingDetail(int picklistId) async {
   final url = Uri.parse(
-      'http://68.183.92.8:3699/api/get-picklist-picking-detail?store_id=${AppState().storeId}&picklist_id=$picklistId');
+      'https://api.mobiz.ae/api/get-picklist-picking-detail?store_id=${AppState().storeId}&picklist_id=$picklistId');
   debugPrint('>>> DETAIL REQUEST: $url');
 
   try {
@@ -159,7 +159,7 @@ static const String _completePicklistPath = '/api/complete-picklist';
 
 Future<String?> completePicklist(int picklistId) async {
   // null = success, else error message
-  final url = Uri.parse('http://68.183.92.8:3699$_completePicklistPath');
+  final url = Uri.parse('https://api.mobiz.ae$_completePicklistPath');
   try {
     final response = await http
         .post(
@@ -207,7 +207,7 @@ static const String _deletePickingPath = '/api/picklist-picking-detail/delete';
 
 Future<String?> deletePickingDetail(int pickingDetailId, int picklistId) async {
   // null = success, else error message
-  final url = Uri.parse('http://68.183.92.8:3699$_deletePickingPath');
+  final url = Uri.parse('https://api.mobiz.ae$_deletePickingPath');
   try {
     final response = await http
         .post(

@@ -704,7 +704,7 @@ availableStock = _rem0 < 0 ? 0 : _rem0;
                 print('AppState().storeId');
                 print(AppState().storeId);
                 const String apiUrl =
-                    'http://68.183.92.8:3699/api/cash_sale_serial_checking';
+                    'https://api.mobiz.ae/api/cash_sale_serial_checking';
                 try {
                   final response = await http.post(
                     Uri.parse(apiUrl),

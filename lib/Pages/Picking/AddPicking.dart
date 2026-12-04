@@ -5,7 +5,7 @@ import 'package:mobizapp/Models/appstate.dart';
 import '../../confg/appconfig.dart';
 import 'PickingScan.dart';
 
-const String _baseUrl = 'http://68.183.92.8:3699';
+const String _baseUrl = 'https://api.mobiz.ae';
 
 const Color _kBorder = Color(0xFFD9DCF0);
 const Color _kTint = Color(0xFFEEF0FF);

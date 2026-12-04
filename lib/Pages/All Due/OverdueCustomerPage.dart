@@ -26,7 +26,7 @@ class _OverdueCustomerPageState extends State<OverdueCustomerPage> {
   Future<List<Salesman>> fetchOverdueCustomers() async {
     try {
       final response = await http.get(
-        Uri.parse("http://68.183.92.8:3699/api/users_customers_overdue?store_id=${AppState().storeId}"),
+        Uri.parse("https://api.mobiz.ae/api/users_customers_overdue?store_id=${AppState().storeId}"),
       );
 
       if (response.statusCode == 200) {

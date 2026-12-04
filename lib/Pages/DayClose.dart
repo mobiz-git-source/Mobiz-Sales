@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Pages/DayReport.dart';
+import 'package:mobizapp/Utilities/auth_client.dart';
 import 'package:mobizapp/Utilities/date_helper.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shimmer/shimmer.dart';
@@ -319,6 +320,13 @@ class _DaycloseState extends State<Dayclose> {
                 }
 
                 try {
+                  await AuthClient.ensureFresh(Uri.parse(url));
+if (TokenStore.token != null && TokenStore.token!.isNotEmpty) {
+  request.headers['Authorization'] = 'Bearer ${TokenStore.token}';
+}
+request.headers['app-version'] = TokenStore.appVersion;
+
+
                   var streamedResponse = await request.send();
                   var response =
                       await http.Response.fromStream(streamedResponse);

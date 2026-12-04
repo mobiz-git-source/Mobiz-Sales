@@ -39,7 +39,7 @@ class _PickingScannerScreenState extends State<PickingScannerScreen> {
     setState(() => isLoading = true);
 
     final url = Uri.parse(
-      "http://68.183.92.8:3699/api/scan-qr-barcode?scanData=$scanData",
+      "https://api.mobiz.ae/api/scan-qr-barcode?scanData=$scanData",
     );
 
     try {

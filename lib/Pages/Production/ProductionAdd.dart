@@ -163,7 +163,7 @@ print(response.body);
         // Fetch products when sheet opens
         fetch() async {
           final url = Uri.parse(
-              "http://68.183.92.8:3699/api/get-productionorder-products?store_id=${AppState().storeId}");
+              "https://api.mobiz.ae/api/get-productionorder-products?store_id=${AppState().storeId}");
 
           final res = await http.get(url);
 

@@ -86,10 +86,10 @@
 //     print("${AppState().storeId}");
 //
 //
-//     final String url = 'http://68.183.92.8:3699/api/sale_return_collection_print?sales=${saleId}&return=${returnId}&collection=${payId}&store_id=${AppState().storeId}';
+//     final String url = 'https://api.mobiz.ae/api/sale_return_collection_print?sales=${saleId}&return=${returnId}&collection=${payId}&store_id=${AppState().storeId}';
 //     print(url);
 //     final response = await http.get(Uri.parse(url));
-//     // final response = await http.get(Uri.parse('http://68.183.92.8:3699/api/sale_return_collection_print?sales=1508&return=391&collection=253&store_id=10'));
+//     // final response = await http.get(Uri.parse('https://api.mobiz.ae/api/sale_return_collection_print?sales=1508&return=391&collection=253&store_id=10'));
 //     if (response.statusCode == 200) {
 //       print("Sale: $saleId");
 //       print("Return: $returnId");

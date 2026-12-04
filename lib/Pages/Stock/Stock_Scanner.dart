@@ -34,7 +34,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     setState(() => isLoading = true);
 
     final url = Uri.parse(
-      "http://68.183.92.8:3699/api/scan-qr?product_id=$productId&unit=$unit",
+      "https://api.mobiz.ae/api/scan-qr?product_id=$productId&unit=$unit",
     );
 
     try {
@@ -62,7 +62,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     setState(() => isLoading = true);
 
     final url = Uri.parse(
-      "http://68.183.92.8:3699/api/stock-transfer/scan-barcode?scanData=$barcode&store_id=${AppState().storeId}&user_id=${AppState().userId}",
+      "https://api.mobiz.ae/api/stock-transfer/scan-barcode?scanData=$barcode&store_id=${AppState().storeId}&user_id=${AppState().userId}",
     );
 
     try {

@@ -25,7 +25,7 @@ class _ProductSearchPageState extends State<ProductSearchPage> {
 
   Future<void> fetchProducts() async {
     final url = Uri.parse(
-        "http://68.183.92.8:3699/api/get-productionorder-products?store_id=${AppState().storeId}");
+        "https://api.mobiz.ae/api/get-productionorder-products?store_id=${AppState().storeId}");
 
     try {
       final response = await http.get(url);

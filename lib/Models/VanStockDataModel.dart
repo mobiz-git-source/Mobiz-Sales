@@ -81,7 +81,7 @@ import 'package:flutter/material.dart';
 //   Future<List<Product12>> fetchVanStockProducts() async {
 //     try {
 //       // Send GET request to the API
-//       final response = await http.get(Uri.parse("http://68.183.92.8:3699/api/get_van_stock_return?store_id=10&van_id=09"));
+//       final response = await http.get(Uri.parse("https://api.mobiz.ae/api/get_van_stock_return?store_id=10&van_id=09"));
 //
 //       // Check if the response is successful
 //       if (response.statusCode == 200) {

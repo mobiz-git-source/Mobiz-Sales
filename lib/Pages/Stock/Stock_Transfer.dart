@@ -85,7 +85,7 @@ class _StocKTransfer_InnerState extends State<StocKTransfer_Inner> {
         'remarks': remarksController.text.trim(),
       };
 
-      final url = Uri.parse("http://68.183.92.8:3699/api/store-scan");
+      final url = Uri.parse("https://api.mobiz.ae/api/store-scan");
       final response = await http.post(
         url,
         headers: {
@@ -146,10 +146,10 @@ class _StocKTransfer_InnerState extends State<StocKTransfer_Inner> {
       Uri url;
       if (productId != null && unitId != null) {
         // Use QR API
-        url = Uri.parse("http://68.183.92.8:3699/api/scan-qr?product_id=$productId&unit=$unitId");
+        url = Uri.parse("https://api.mobiz.ae/api/scan-qr?product_id=$productId&unit=$unitId");
       } else {
         // Treat as normal barcode
-        url = Uri.parse("http://68.183.92.8:3699/api/stock-transfer/scan-barcode?scanData=$value");
+        url = Uri.parse("https://api.mobiz.ae/api/stock-transfer/scan-barcode?scanData=$value");
       }
 
       final response = await http.get(url);

@@ -95,7 +95,7 @@ String _amountInWords(num amount) {
   }
 
   Future<String?> fetchUpdatedStatus(int id) async {
-    final url = Uri.parse('http://68.183.92.8:3699/api/vansales_order.status?id=$id');
+    final url = Uri.parse('https://api.mobiz.ae/api/vansales_order.status?id=$id');
     try {
       final response = await http.get(url);
       if (response.statusCode == 200) {

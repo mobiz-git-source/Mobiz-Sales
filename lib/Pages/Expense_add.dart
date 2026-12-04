@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Pages/ExpensesPage.dart';
 import 'package:mobizapp/Pages/homepage.dart';
+import 'package:mobizapp/Utilities/auth_client.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shimmer/shimmer.dart';
 import '../Components/commonwidgets.dart';
@@ -861,6 +862,13 @@ String get _uiCurrency => AppState().currencyCode;
         file.path,
       ));
     }
+
+        // Auth headers
+    await AuthClient.ensureFresh(url);
+    if (TokenStore.token != null && TokenStore.token!.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer ${TokenStore.token}';
+    }
+    request.headers['app-version'] = TokenStore.appVersion;
 
     // Send the request
     var streamedResponse = await request.send();

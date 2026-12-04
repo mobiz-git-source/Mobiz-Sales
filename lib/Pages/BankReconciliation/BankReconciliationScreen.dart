@@ -50,7 +50,7 @@ class _BankReconciliationScreenState extends State<BankReconciliationScreen> {
 
     try {
       final response = await http.get(
-        Uri.parse('http://68.183.92.8:3699/api/bank-reconciliation?store_id=${AppState().storeId}&user_id=${AppState().userId}'),
+        Uri.parse('https://api.mobiz.ae/api/bank-reconciliation?store_id=${AppState().storeId}&user_id=${AppState().userId}'),
       );
 
       if (response.statusCode == 200) {

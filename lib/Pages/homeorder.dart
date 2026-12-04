@@ -482,7 +482,7 @@ void didChangeDependencies() {
   }
 
   Future<String?> fetchUpdatedStatus(int id) async {
- final url = Uri.parse('http://68.183.92.8:3699$_statusPath?id=$id');
+ final url = Uri.parse('https://api.mobiz.ae$_statusPath?id=$id');
     try {
       final response = await http.get(url);
       if (response.statusCode == 200) {

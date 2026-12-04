@@ -29,7 +29,7 @@ class _ProductionorderState extends State<Productionorder> {
   Future<void> fetchProductionOrders() async {
     try {
       final url = Uri.parse(
-          'http://68.183.92.8:3699/api/get-production-orders?store_id=${AppState().storeId}');
+          'https://api.mobiz.ae/api/get-production-orders?store_id=${AppState().storeId}');
       final response = await http.get(url);
       print(response.statusCode);
       if (response.statusCode == 200) {

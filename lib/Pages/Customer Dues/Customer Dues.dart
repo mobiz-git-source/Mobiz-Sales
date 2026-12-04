@@ -17,7 +17,7 @@ class CustomerDues extends StatelessWidget {
   Widget build(BuildContext context) {
     Future<UserOverdue> fetchUserOverdue() async {
       final url = Uri.parse(
-          "http://68.183.92.8:3699/api/user_customers_overdue?store_id=${AppState().storeId}&user_id=${AppState().userId}");
+          "https://api.mobiz.ae/api/user_customers_overdue?store_id=${AppState().storeId}&user_id=${AppState().userId}");
 
       final response = await http.get(url);
 

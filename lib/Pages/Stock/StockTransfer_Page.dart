@@ -32,7 +32,7 @@ class _StockTransferPageState extends State<StockTransferPage> {
 
   static Future<List<StockTransfer>> fetchStockTransfers() async {
     final response = await http.get(Uri.parse(
-        "http://68.183.92.8:3699/api/stock-transfer.index?store_id=${AppState().storeId}&van_id=${AppState().vanId}"));
+        "https://api.mobiz.ae/api/stock-transfer.index?store_id=${AppState().storeId}&van_id=${AppState().vanId}"));
     if (response.statusCode == 200) {
       print(response.request);
       final jsonData = json.decode(response.body);
@@ -46,7 +46,7 @@ class _StockTransferPageState extends State<StockTransferPage> {
 
   static Future<void> completeStockTransfer(int id) async {
     final url =
-        Uri.parse("http://68.183.92.8:3699/api/stock-transfer.complete");
+        Uri.parse("https://api.mobiz.ae/api/stock-transfer.complete");
 
     final response = await http.post(
       url,
@@ -69,7 +69,7 @@ class _StockTransferPageState extends State<StockTransferPage> {
     try {
       final response = await http.get(
         Uri.parse(
-            "http://68.183.92.8:3699/api/get/locations/${AppState().storeId}"),
+            "https://api.mobiz.ae/api/get/locations/${AppState().storeId}"),
       );
 
       if (response.statusCode == 200) {
@@ -207,7 +207,7 @@ class _StockTransferPageState extends State<StockTransferPage> {
 
   Future<void> _createStockTransfer(
       int fromId, int toId, String fromName, String toName) async {
-    final url = Uri.parse("http://68.183.92.8:3699/api/store-scan-master");
+    final url = Uri.parse("https://api.mobiz.ae/api/store-scan-master");
 
     final body = {
       "select_from_location": fromId,

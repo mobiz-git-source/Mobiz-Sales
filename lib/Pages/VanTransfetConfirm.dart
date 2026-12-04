@@ -259,7 +259,7 @@ class _VanTransferConfirmState extends State<VanTransferConfirm> {
   }
 
   Future<void> _submitApprovalRequest(Data data) async {
-    final url = 'http://68.183.92.8:3699/api/vantransfar.receive.store';
+    final url = 'https://api.mobiz.ae/api/vantransfar.receive.store';
 
     final body = {
       'id': data.id,
@@ -342,7 +342,7 @@ class _VanTransferConfirmState extends State<VanTransferConfirm> {
 //   }
 // }data.detail![i].productName
 //   Future<void> sendPostRequest(int id, int quantity) async {
-//     final url = 'http://68.183.92.8:3699/api/vantransfar.receive.store';
+//     final url = 'https://api.mobiz.ae/api/vantransfar.receive.store';
 //
 //     try {
 //       final response = await http.post(
