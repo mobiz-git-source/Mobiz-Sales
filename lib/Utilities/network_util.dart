@@ -11,7 +11,17 @@ class NetworkUtil {
   factory NetworkUtil() => _instance;
 
   final JsonDecoder _decoder = new JsonDecoder();
-
+  // Error response-ile API body kalayathe status_code koodi cherkkunnu
+  Map<String, dynamic> _errorMap(String body, int code) {
+    Map<String, dynamic> m = {};
+    try {
+      final d = json.decode(body);
+      if (d is Map<String, dynamic>) m = d;
+    } catch (_) {}
+    m['status'] = 'error';
+    m['status_code'] = code;
+    return m;
+  }
   Future<Map<String, dynamic>> get(String url, {Map? header}) {
     print(url);
     return http
@@ -24,19 +34,12 @@ class NetworkUtil {
       final int statusCode = response.statusCode;
       print(res);
       print('Response code: $statusCode');
-      if (statusCode < 200 || statusCode > 400 || json == null) {
-        if (statusCode == 401 || statusCode == 403) {
-          Map<String, dynamic> resJson = {
-            "status": "error",
-            "status_code": response.statusCode,
-          };
-          return resJson;
-        } else if (statusCode >= 500) {
-          Map<String, dynamic> resJson = {
-            "status": "error",
-            "status_code": response.statusCode,
-          };
-          return resJson;
+        if (statusCode < 200 || statusCode > 400 || json == null) {
+        if (statusCode == 401 ||
+            statusCode == 403 ||
+            statusCode == 422 ||
+            statusCode >= 500) {
+          return _errorMap(res, statusCode);
         }
         throw new Exception("Error while fetching data");
       }
@@ -70,17 +73,20 @@ class NetworkUtil {
       final int statusCode = response.statusCode;
       print("Status code $statusCode");
       if (statusCode < 200 || statusCode > 400 || json == null) {
-        if (statusCode == 401 || statusCode == 403 || statusCode == 500) {
-          resJson = {
-            "status": "error",
-            "status_code": response.statusCode,
-          };
-          return resJson!;
+        if (statusCode == 401 ||
+            statusCode == 403 ||
+            statusCode == 422 ||
+            statusCode >= 500) {
+          return _errorMap(res, statusCode);
         }
         throw new Exception("Error while fetching data");
       }
-      //return _decoder.convert(res);
-      resJson = json.decode(response.body);
+      try {
+        resJson = json.decode(response.body);
+      } catch (_) {
+        // HTML / redirect response (JSON alla)
+        return _errorMap('', statusCode);
+      }
       return resJson!;
     });
   }

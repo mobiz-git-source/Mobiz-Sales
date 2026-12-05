@@ -62,12 +62,13 @@ class RestDatasource {
     if (token == null) {
       header = {
         'Content-Type': 'application/json; charset=UTF-8',
+        'Accept': 'application/json',
       };
     } else {
-      // print("token a ${_appState.token}");
       header = {
         'Content-Type': 'application/json; charset=UTF-8',
-              HttpHeaders.authorizationHeader: "Bearer $token"
+        'Accept': 'application/json',
+        HttpHeaders.authorizationHeader: "Bearer $token"
       };
     }
 
@@ -101,13 +102,15 @@ class RestDatasource {
       String subUrl, String? token, dynamic bodyJson) async {
     var extradetails = await getHeader();
     var header;
-    if (token == null) {
+      if (token == null) {
       header = {
         'Content-Type': 'application/json; charset=UTF-8',
+        'Accept': 'application/json',
       };
     } else {
       header = {
         'Content-Type': 'application/json; charset=UTF-8',
+        'Accept': 'application/json',
         HttpHeaders.authorizationHeader: "Bearer $token"
       };
     }

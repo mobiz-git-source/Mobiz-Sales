@@ -165,11 +165,16 @@ class _LoginScreenState extends State<LoginScreen> {
                                         context: context,
                                         title: 'Error',
                                         msg: "Please enter a valid username ");
-                                  } else if (_password.text.isEmpty) {
+                                                            } else if (_password.text.isEmpty) {
                                     CommonWidgets.showDialogueBox(
                                         context: context,
                                         title: 'Error',
                                         msg: "Please enter a valid password");
+                                  } else if (!_username.text.contains('@')) {
+                                    CommonWidgets.showDialogueBox(
+                                        context: context,
+                                        title: 'Error',
+                                        msg: "Please enter a valid email address");
                                   } else {
                                     _login();
                                   }
@@ -250,6 +255,19 @@ class _LoginScreenState extends State<LoginScreen> {
       print("FCM token error (non-blocking): $e");
       return "";
     }
+  }  String _apiMessage(dynamic res, String fallback) {
+    try {
+      if (res is Map) {
+        final m = res['messages'];
+        if (m is List && m.isNotEmpty) return m.first.toString();
+        if (m is String && m.isNotEmpty) return m;
+        for (final k in ['message', 'description', 'error']) {
+          final v = res[k];
+          if (v != null && v.toString().isNotEmpty) return v.toString();
+        }
+      }
+    } catch (_) {}
+    return fallback;
   }
   Future<void> _login() async {
     AppState appState = AppState();
@@ -271,23 +289,11 @@ class _LoginScreenState extends State<LoginScreen> {
         "device_id": deviceId,
       };
 
-      print("Request bodyJson: $bodyJson");
-
       dynamic resJson = await api.sendData(
         '/api/login',
         null,
         jsonEncode(bodyJson),
       );
-      print("FULL RESPONSE:");
-      print(jsonEncode(resJson));
-
-      print("Status: ${resJson['status']}");
-      print("Status Code: ${resJson['status_code']}");
-      print("Allow Access: ${resJson['allow_access']}");
-      print("Store: ${resJson['store']}");
-      printFullText(jsonEncode(resJson));
-      print("Allow Access : ${resJson['allow_access']}");
-      print("Description : ${resJson['description']}");
 
       if (resJson == null || resJson.isEmpty) {
         if (mounted) {
@@ -295,6 +301,18 @@ class _LoginScreenState extends State<LoginScreen> {
               context: context,
               title: "Error",
               msg: "Server connection failed.");
+        }
+        return;
+      }
+
+// 401 - wrong email / password or API message
+      if (resJson['status_code'] == 401) {
+        if (mounted) {
+          CommonWidgets.showDialogueBox(
+            context: context,
+            title: "Login Failed",
+            msg: _apiMessage(resJson, "Invalid email or password."),
+          );
         }
         return;
       }
@@ -428,13 +446,15 @@ if (apiToken != null && apiToken.toString().isNotEmpty) {
             CommonWidgets.showDialogueBox(
                 context: context,
                 title: "Error",
-                msg: "Invalid server response data.");
+                           msg: _apiMessage(resJson, "Invalid server response data."));
           }
         }
-      } else {
+          } else {
         if (mounted) {
           CommonWidgets.showDialogueBox(
-              context: context, title: "Error", msg: "Invalid Email/Password");
+              context: context,
+              title: "Error",
+              msg: _apiMessage(resJson, "Login failed. Please try again."));
         }
       }
     } catch (e) {

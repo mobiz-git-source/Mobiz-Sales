@@ -184,52 +184,17 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
   //   only the rounding was fixed, not the sign logic, since you said the
   //   business rule for each type must stay intact)
   // ---------------------------------------------------------------------
-  double getAllocatedAmount() {
-    // FIX: roundedDouble() wraps the fold result so partial float noise
-    // from repeated addition (0.1 + 0.2 problem) never leaks into the UI.
-    final total = enteredValues.asMap().entries.map((entry) {
-      int index = entry.key;
-      String value = entry.value;
-      if (value.isNotEmpty && index < invoices.length) {
-        double amount = double.tryParse(value) ?? 0.0; // FIX: tryParse guard
-        String invoiceType = invoices[index].invoiceType.toLowerCase();
-        if (invoiceType == "sales" ||
-            invoiceType == "balance" ||
-            invoiceType == "salesreturn" ||
-            invoiceType == "payment_voucher" ||
-            invoiceType == "balance_minus") {
-          return amount;
-        }
-      }
-      return 0.0;
-    }).fold(0.0, (sum, amount) => sum + amount);
-
-    return roundedDouble(total); // FIX
+   double getAllocatedAmount() {
+    double total = 0.0;
+    for (final v in enteredValues) {
+      total += double.tryParse(v) ?? 0.0;
+    }
+    return roundedDouble(total);
   }
 
   double getBalanceAmount() {
-    double paidAmount = getPaidAmount(); // already rounded, see below
-    double roundOff = getRoundOff(); // already rounded, see below
-
-    final allocatedRaw = enteredValues.asMap().entries.map((entry) {
-      int index = entry.key;
-      String value = entry.value;
-      if (value.isNotEmpty && index < invoices.length) {
-        double amount = double.tryParse(value) ?? 0.0; // FIX: tryParse guard
-        String invoiceType = invoices[index].invoiceType.toLowerCase();
-        if (invoiceType == "sales" ||
-            invoiceType == "balance" ||
-            invoiceType == "salesreturn" ||
-            invoiceType == "payment_voucher" ||
-            invoiceType == "balance_minus") {
-          return -amount;
-        }
-      }
-      return 0.0;
-    }).fold(0.0, (sum, amount) => sum + amount);
-
-    double balance = paidAmount + allocatedRaw - roundOff;
-    return roundedDouble(balance); // FIX: single, final rounding point
+    final balance = getPaidAmount() - getAllocatedAmount() - getRoundOff();
+    return roundedDouble(balance);
   }
 
   // FIX: getPaidAmount() now has ONE source of truth — the PaidAmt string
@@ -268,19 +233,8 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
   // getBalanceAmount(), postCollectionData(), or the Save-enable condition
   // — none of the original calculations are touched by adding this.
   // -----------------------------------------------------------------------
- double _afterRoundOffDisplay() {
-  final paid = getPaidAmount();
-  final allocated = getAllocatedAmount();
-  final roundOff = getRoundOff();
-
-  print('========== AFTER ROUND OFF DEBUG ==========');
-  print('Paid Amount     : $paid');
-  print('Allocated Amount: $allocated');
-  print('Round Off       : $roundOff');
-  print('After Round Off : ${paid - roundOff}');
-  print('============================================');
-
-  return roundedDouble(paid - roundOff);
+  double _afterRoundOffDisplay() {
+  return roundedDouble(getPaidAmount() - getRoundOff());
 }
   // =======================================================================
   // UI — SIZE-TUNED TO MATCH REFERENCE SCREENSHOT SCALE
@@ -665,22 +619,8 @@ style: TextStyle(
                             physics: const NeverScrollableScrollPhysics(),
                             shrinkWrap: true,
                             itemCount: snapshot.data!.data.length,
-                            itemBuilder: (context, index) {
+                                               itemBuilder: (context, index) {
                               final invoice = snapshot.data!.data[index];
-
-                              invoiceTypes.clear();
-                              goodsTypes.clear();
-                              invoiceno.clear();
-                              invoicedate.clear();
-                              invoiceid.clear();
-
-                              snapshot.data!.data.forEach((inv) {
-                                invoiceTypes.add(inv.invoiceType);
-                                goodsTypes.add(inv.master_id);
-                                invoiceno.add(inv.invoiceNo);
-                                invoicedate.add(inv.invoiceDate);
-                                invoiceid.add(inv.id);
-                              });
 
                               String formatInvoiceType(String invoiceType) {
                                 if (invoiceType.toLowerCase() ==
@@ -1334,168 +1274,114 @@ Expanded(
        
 
 
-  // -----------------------------------------------------------------------
-  // Sticky bottom Save/Skip bar widget.
-  // Reads the same getters as before at build-time, so it stays in sync
-  // with setState() calls elsewhere in the screen exactly like the old
-  // inline block did — no behavioural change, only sizes tuned.
-  // SIZE TUNE: outer padding reduced, button height 52 -> 46, skip 46 -> 40,
-  // gap between buttons reduced, explicit small icon size on Save icon.
-  // -----------------------------------------------------------------------
- Widget _buildStickySaveBar() {
-  double allocatedAmount = getAllocatedAmount();
-  double PaidAmount = getPaidAmount();
-  double roundOff = getRoundOff();
- print('========== SAVE DEBUG ==========');
-  print('PaidAmount       : $PaidAmount');
-  print('RoundOff         : $roundOff');
-  print('AllocatedAmount  : $allocatedAmount');
-  print('BalanceAmount    : ${getBalanceAmount()}');
-  print('selectedIndex    : $selectedIndex');
-  print(
-    'selectedValue    : ${selectedIndex != null && selectedIndex! < enteredValues.length ? enteredValues[selectedIndex!] : "NULL"}',
-  );
-  print(
-    'Condition 1      : ${PaidAmount > 0 && roundedDouble(PaidAmount - roundOff) == roundedDouble(allocatedAmount)}',
-  );
-  print(
-    'Condition 2      : ${getBalanceAmount() == 0.0 && selectedIndex != null && selectedIndex! < enteredValues.length && enteredValues[selectedIndex!].isNotEmpty}',
-  );
-  print('================================');
+    Widget _buildStickySaveBar() {
+    final allocatedAmount = getAllocatedAmount();
+    final paidAmount = getPaidAmount();
+    final roundOff = getRoundOff();
 
-  return SafeArea(
-    top: false,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(
-        10,
-        3,
-        10,
-        4,
-      ),
-      color: Colors.white,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    // Same rule the backend checks: allocation_amount - round_off == sum(amounts)
+    final canSave = !isSaving &&
+        paidAmount > 0 &&
+        roundedDouble(paidAmount - roundOff) == roundedDouble(allocatedAmount);
 
-          // ==========================================================
-          // SAVE BUTTON
-          // ==========================================================
-          SizedBox(
-            width: double.infinity,
-            height: 32,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppConfig.colorPrimary,
-                disabledBackgroundColor:
-                    const Color(0xFFD9D9D9),
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(5),
-                ),
-              ),
-
-              icon: Icon(
-                isSaving
-                    ? Icons.hourglass_top
-                    : Icons.save_outlined,
-                color: Colors.white,
-                size: 13,
-              ),
-
-              label: Text(
-                isSaving ? 'Saving...' : 'SAVE',
-                style: const TextStyle(
-                  color: Colors.white,
-              fontSize: AppFontSizes.payButton,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: 0.2,
-                ),
-              ),
-
-             onPressed: (!isSaving &&
-        ((PaidAmount > 0 &&
-                roundedDouble(
-                        PaidAmount - roundOff) ==
-                    roundedDouble(
-                        allocatedAmount)) ||
-            (PaidAmount > 0 &&                          // added
-                getBalanceAmount() == 0.0 &&
-                selectedIndex != null &&
-                selectedIndex! < enteredValues.length && // added
-                enteredValues[selectedIndex!]
-                    .isNotEmpty)))
-                  ? () async {
-                      setState(() {
-                        isSaving = true;
-                      });
-
-                      try {
-                        await postCollectionData();
-                      } catch (e) {
-                        print(e);
-                      }
-
-                      if (mounted) {
-                        setState(() {
-                          isSaving = false;
-                        });
-                      }
-                    }
-                  : null,
-            ),
-          ),
-
-          // ==========================================================
-          // SKIP BUTTON
-          // ==========================================================
-          if (saleId != null) ...[
-            const SizedBox(height: 4),
-
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(10, 3, 10, 4),
+        color: Colors.white,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // ==========================================================
+            // SAVE BUTTON
+            // ==========================================================
             SizedBox(
               width: double.infinity,
-              height: 30,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(
-                    color: AppConfig.colorPrimary,
-                    width: 0.8,
-                  ),
-                  padding: EdgeInsets.zero,
+              height: 32,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppConfig.colorPrimary,
+                  disabledBackgroundColor: const Color(0xFFD9D9D9),
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(5),
                   ),
                 ),
-                onPressed: () {
-                  Navigator.pushReplacementNamed(
-                    context,
-                    GroupPrint.routeName,
-                    arguments: {
-                      'price_group_id': pricegroupId,
-                      'saleId': saleId,
-                      'returnId': returnId,
-                    },
-                  );
-                },
-                child: Text(
-                  'SKIP',
-                  style: TextStyle(
-              fontSize: AppFontSizes.payButton,
-                    color: AppConfig.colorPrimary,
-                    fontWeight: FontWeight.w600,
+                icon: Icon(
+                  isSaving ? Icons.hourglass_top : Icons.save_outlined,
+                  color: Colors.white,
+                  size: 13,
+                ),
+                label: Text(
+                  isSaving ? 'Saving...' : 'SAVE',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: AppFontSizes.payButton,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                onPressed: canSave
+                    ? () async {
+                        setState(() => isSaving = true);
+                        try {
+                          await postCollectionData();
+                        } catch (e) {
+                          print(e);
+                        }
+                        if (mounted) setState(() => isSaving = false);
+                      }
+                    : null,
+              ),
+            ),
+
+            // ==========================================================
+            // SKIP BUTTON
+            // ==========================================================
+            if (saleId != null) ...[
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                height: 30,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: AppConfig.colorPrimary,
+                      width: 0.8,
+                    ),
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ),
+                  onPressed: () {
+                    Navigator.pushReplacementNamed(
+                      context,
+                      GroupPrint.routeName,
+                      arguments: {
+                        'price_group_id': pricegroupId,
+                        'saleId': saleId,
+                        'returnId': returnId,
+                      },
+                    );
+                  },
+                  child: Text(
+                    'SKIP',
+                    style: TextStyle(
+                      fontSize: AppFontSizes.payButton,
+                      color: AppConfig.colorPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
-}
-
+    );
+  }
   // -----------------------------------------------------------------------
   // Metric tile widget — responsive: FittedBox prevents any digit/label
   // overflow on narrow screens instead of clipping or wrapping awkwardly.
@@ -1763,13 +1649,17 @@ double _clampToBalance(double entered, double balance) {
 }
 
 void _showDialog(BuildContext context, int index, Invoice invoice) {
-  double invoiceBalance = roundedDouble(invoice.amount - invoice.paid);
+  final invoiceBalance =
+      roundedDouble(double.tryParse(invoice.balance.toString()) ?? 0.0);
 
-  TextEditingController _amountController = TextEditingController(
-    text: roundedString(invoiceBalance),
+  final TextEditingController _amountController = TextEditingController(
+    text: enteredValues[index].isEmpty
+        ? roundedString(invoiceBalance)
+        : enteredValues[index],
   );
 
   showDialog(
+    barrierDismissible: false,
     context: context,
     builder: (BuildContext context) {
       return AlertDialog(
@@ -1883,10 +1773,18 @@ void _showDialog(BuildContext context, int index, Invoice invoice) {
         '${RestDatasource().BASE_URL}/api/get_invoice_outstanding_detail?customer_id=$id';
     final response = await http.get(Uri.parse(url));
 
-    if (response.statusCode == 200) {
+       if (response.statusCode == 200) {
       ApiResponse apiResponse = ApiResponse.fromJson(jsonDecode(response.body));
       invoices = apiResponse.data;
       enteredValues = List.filled(invoices.length, '');
+      expandedStates = List<bool>.filled(invoices.length, false);
+
+      invoiceTypes = invoices.map((e) => e.invoiceType).toList();
+      goodsTypes   = invoices.map((e) => e.master_id).toList();
+      invoiceno    = invoices.map((e) => e.invoiceNo).toList();
+      invoicedate  = invoices.map((e) => e.invoiceDate).toList();
+      invoiceid    = invoices.map((e) => e.id).toList();
+
       return apiResponse;
     } else {
       throw Exception('Failed to load invoices');
