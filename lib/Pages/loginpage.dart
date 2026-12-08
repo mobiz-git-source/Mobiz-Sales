@@ -6,6 +6,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:mobizapp/Pages/store/StorePage.dart';
+import 'package:mobizapp/Utilities/app_access.dart';
 import 'package:mobizapp/confg/appconfig.dart';
 import 'package:mobizapp/DashBoardScreen.dart';
 
@@ -224,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (Platform.isAndroid) {
       var androidInfo = await deviceInfo.androidInfo;
-      return androidInfo.id; // Unique device ID
+      return androidInfo.id;
     } else {
       var iosInfo = await deviceInfo.iosInfo;
       return iosInfo.identifierForVendor ?? "";
@@ -274,11 +275,11 @@ class _LoginScreenState extends State<LoginScreen> {
     RestDatasource api = RestDatasource();
 
     try {
-      // Get FCM token
+     
           final fcmToken = await _getFcmTokenSafe();
       print("FCM TOKEN LOGIN: $fcmToken");
 
-      // Get Device ID
+   
       final deviceId = await getDeviceId();
       print("DEVICE ID LOGIN: $deviceId");
 
@@ -305,7 +306,6 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-// 401 - wrong email / password or API message
       if (resJson['status_code'] == 401) {
         if (mounted) {
           CommonWidgets.showDialogueBox(
@@ -317,7 +317,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      // handle 403 - access restricted response from backend
+   
       if (resJson['status_code'] == 403) {
         if (mounted) {
           CommonWidgets.showDialogueBox(
@@ -344,8 +344,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       LoginModel loginResp = LoginModel.fromJson(resJson);
       print("Role ID: ${loginResp.user?.rolId}");
-      if (loginResp.status == "success") {
-        // restrict access if store access is disabled
+      if (loginResp.status == "success") {  
         if (loginResp.store != null && loginResp.store!.allowAccess == 'No') {
           if (mounted) {
             CommonWidgets.showDialogueBox(
@@ -384,7 +383,7 @@ appState.code = loginResp.currency?.code;
 appState.minor = loginResp.currency?.minor;
 appState.loginState = 'LOGGED_IN';
 
-// Round off cap - parse from system_setup array in raw response
+
 try {
   final systemSetup = resJson['system_setup'] as List?;
   if (systemSetup != null) {
@@ -411,33 +410,56 @@ try {
 
 await sharedPref.removeAll();
 await sharedPref.save("app_state", appState);
-await appState.saveTaxName(); // removeAll-inu SESHAM thanne venam
-
+await appState.saveTaxName(); 
 final apiToken = loginResp.authorisation!.token;
 if (apiToken != null && apiToken.toString().isNotEmpty) {
   await TokenStore.save(apiToken.toString(), isLogin: true);
 }
 
-   if (mounted) {
-  final rolId = loginResp.user!.rolId;
-  print("Navigating with Role ID: $rolId");
 
-  if (rolId == 2 || rolId == 5 || rolId == 29) {
-    Navigator.of(context).pushReplacementNamed(HomeScreen.routeName);
-  } else if (rolId == 4) {
-    Navigator.of(context).pushReplacementNamed(HomepageDriver.routeName);
-  } else if (rolId == 3) {
-    Navigator.of(context).pushReplacementNamed(TransferOptionsPage.routeName);
-  } else if (rolId == 7) {
-    Navigator.of(context).pushReplacementNamed(DashboardScreen.routeName);
+await AppAccess.setFromLogin(resJson['app_access']);
+
+if (mounted) {
+  String? route;
+
+  if (AppAccess.current != null) {
+ 
+    if (AppAccess.hasScreen('Management')) {
+      route = DashboardScreen.routeName;
+    } else if (AppAccess.hasScreen('Home')) {
+      route = HomeScreen.routeName;
+    } else if (AppAccess.hasScreen('Driver')) {
+      route = HomepageDriver.routeName;
+    } else if (AppAccess.hasScreen('Store')) {
+      route = TransferOptionsPage.routeName;
+    } else if (AppAccess.hasScreen('Customer')) {
+      route = HomeScreen.routeName; 
+    }
   } else {
-       appState.loginState = 'LOGGED_OUT';
+ 
+    final rolId = loginResp.user!.rolId;
+    if (rolId == 2 || rolId == 5 || rolId == 29) {
+      route = HomeScreen.routeName;
+    } else if (rolId == 4) {
+      route = HomepageDriver.routeName;
+    } else if (rolId == 3) {
+      route = TransferOptionsPage.routeName;
+    } else if (rolId == 7) {
+      route = DashboardScreen.routeName;
+    }
+  }
+
+  if (route != null) {
+    Navigator.of(context).pushReplacementNamed(route);
+  } else {
+    appState.loginState = 'LOGGED_OUT';
     await sharedPref.removeAll();
     await TokenStore.clear();
+    await AppAccess.setFromLogin(null);
     CommonWidgets.showDialogueBox(
       context: context,
-      title: "Unsupported Role",
-      msg: "This app does not support role ID: $rolId. Please contact support.",
+      title: "No Access",
+      msg: "No app access has been set for this user. Ask your admin.",
     );
   }
 }

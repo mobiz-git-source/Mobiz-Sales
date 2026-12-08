@@ -1,154 +1,81 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:lottie/lottie.dart';
 import 'package:mobizapp/InvoiceApproval/approval_list_screen.dart';
-import 'package:mobizapp/InvoiceApproval/invoice_approval_service.dart';
 import 'package:mobizapp/InvoiceApproval/push_router.dart';
 import 'package:mobizapp/Models/appstate.dart';
+import 'package:mobizapp/Models/management_dashboard.dart';
+import 'package:mobizapp/Pages/Cheque/PdcScreen.dart';
+import 'package:mobizapp/Pages/Management/mgmt_widgets.dart';
+
+
 import 'package:mobizapp/Pages/Notifications/notifications.dart';
-import 'package:mobizapp/Utilities/rest_ds.dart';
+
+
+import 'package:mobizapp/Utilities/app_access.dart';
+import 'package:mobizapp/Utilities/management_service.dart';
 import 'package:mobizapp/Utilities/server_logout.dart';
-import 'package:mobizapp/main.dart';
-import 'package:mobizapp/selectproduct.dart';
+import 'package:mobizapp/confg/mgmt_theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
-import 'dart:convert'; // For jsonDecode
-import 'package:syncfusion_flutter_charts/charts.dart';
 
 import 'Components/commonwidgets.dart';
 import 'Pages/All Due/OverdueCustomerPage.dart';
-import 'Pages/TestInvoice.dart';
-import 'Pages/homeorder.dart';
 import 'Pages/loginpage.dart';
 import 'Pages/receiptscreen.dart';
-import 'Utilities/sharepref.dart';
 import 'Utilities/auth_client.dart';
+import 'Utilities/sharepref.dart';
 import 'confg/appconfig.dart';
 import 'confg/sizeconfig.dart';
-
-class SalesData {
-  final int id;
-  final String name;
-  final double sales;
-
-  SalesData({required this.id, required this.name, required this.sales});
-
-  factory SalesData.fromJson(List<dynamic> json) {
-    return SalesData(
-      id: json.isNotEmpty && json[0] is int ? json[0] : 0,
-      name: json.length > 1 && json[1] is String ? json[1] : 'Unknown',
-      sales: json.length > 2 && json[2] is num
-          ? (json[2] as num).toDouble()
-          : 0.0,
-    );
-  }
-}
-
-class DashboardData {
-  final double todayOrderTotal;
-  final double monthOrderTotal;
-  final double todaySalesTotal;
-  final double monthSalesTotal;
-  final double todayCollectionTotal;
-  final double monthCollectionTotal;
-  final List<SalesData> todaySalesGraph;
-  final List<SalesData> monthSalesGraph;
-  final List<SalesData> todaySalesOrderGraph;
-  final List<SalesData> monthSalesOrderGraph;
-
-  DashboardData({
-    required this.todayOrderTotal,
-    required this.monthOrderTotal,
-    required this.todaySalesTotal,
-    required this.monthSalesTotal,
-    required this.todayCollectionTotal,
-    required this.monthCollectionTotal,
-    required this.todaySalesGraph,
-    required this.monthSalesGraph,
-    required this.todaySalesOrderGraph,
-    required this.monthSalesOrderGraph,
-  });
-
-  factory DashboardData.fromJson(Map<String, dynamic> json) {
-    List<SalesData> parseSalesData(String key) {
-      if (json.containsKey(key) && json[key] is List) {
-        return (json[key] as List)
-            .map((data) => SalesData.fromJson(data))
-            .toList();
-      }
-      return [];
-    }
-
-    return DashboardData(
-      todayOrderTotal: (json['today_order_total'] is num)
-          ? (json['today_order_total'] as num).toDouble()
-          : 0.0,
-      monthOrderTotal: (json['month_order_total'] is num)
-          ? (json['month_order_total'] as num).toDouble()
-          : 0.0,
-      todaySalesTotal: (json['today_sales_total'] is num)
-          ? (json['today_sales_total'] as num).toDouble()
-          : 0.0,
-      monthSalesTotal: (json['month_sales_total'] is num)
-          ? (json['month_sales_total'] as num).toDouble()
-          : 0.0,
-      todayCollectionTotal: (json['today_collection_total'] is num)
-          ? (json['today_collection_total'] as num).toDouble()
-          : 0.0,
-      monthCollectionTotal: (json['month_collection_total'] is num)
-          ? (json['month_collection_total'] as num).toDouble()
-          : 0.0,
-      todaySalesGraph: parseSalesData('today_sales_graph'),
-      monthSalesGraph: parseSalesData('month_sales_graph'),
-      todaySalesOrderGraph: parseSalesData('today_sales_order_graph'),
-      monthSalesOrderGraph: parseSalesData('month_sales_order_graph'),
-    );
-  }
-}
 
 class DashboardScreen extends StatefulWidget {
   static const routeName = "/dashboard";
 
   const DashboardScreen({super.key});
+
   @override
-  _DashboardScreenState createState() => _DashboardScreenState();
+  State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen>
-    with TickerProviderStateMixin, WidgetsBindingObserver {
-  late Future<DashboardData> dashboardData;
-  late TabController _tabController1;
-  late TabController _tabController2;
-  late PageController _pageController;
-  String _appVersion = 'Loading...';
-  bool isDailySelected = true;
-  int selectedIndex = 0;
+    with WidgetsBindingObserver {
+  static const _amber = Color(0xFFB26A00);
+  static const _collapseAt = 250.0;
 
-    bool _isApprover = false;
-  int _pendingApprovals = 0;
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _scroll = ScrollController();
+  final _collapsed = ValueNotifier<bool>(false);
+
+  // period
+  String _period = 'today'; // today | week | month | year | custom
+  String? _from, _to; // yyyy-MM-dd, only for custom
+
+  // data
+  ManagementDashboard? _data;
+  PdcPage? _pdc; // full pending total for the PDC tile
+  bool _loading = true;
+  String? _error;
+  int _reqId = 0;
+  Timer? _staleTimer;
+
+  int _salesTab = 0; // 0 sales · 1 collection · 2 orders
   int notificationCount = 0;
+  String _appVersion = 'Loading...';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     PushRouter.approvalsChanged.addListener(_onApprovalsChanged);
-    dashboardData = fetchDashboardData();
-    _tabController1 = TabController(length: 2, vsync: this);
-    _tabController1.addListener(() {
-      setState(() {});
+    _scroll.addListener(() {
+      _collapsed.value = _scroll.hasClients && _scroll.offset > _collapseAt;
     });
-
-    _tabController2 = TabController(length: 2, vsync: this);
-    _tabController2.addListener(() {
-      setState(() {});
-    });
-    _pageController = PageController();
+    _load();
     _fetchAppVersion();
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadApprovalSummary();
       _loadUnreadCount();
       PushRouter.consumePending();
     });
@@ -158,20 +85,74 @@ class _DashboardScreenState extends State<DashboardScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     PushRouter.approvalsChanged.removeListener(_onApprovalsChanged);
-    _tabController1.dispose();
-    _tabController2.dispose();
-    _pageController.dispose();
+    _staleTimer?.cancel();
+    _scroll.dispose();
+    _collapsed.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _loadApprovalSummary();
+      AppAccess.refresh().then((_) {
+        if (mounted) _load(silent: true);
+      });
       _loadUnreadCount();
     }
   }
-   Future<void> _loadUnreadCount() async {
+
+  void _onApprovalsChanged() {
+    _load(silent: true);
+    _loadUnreadCount();
+  }
+
+  // ───────────────────────── data ─────────────────────────
+
+  Future<void> _load({bool silent = false}) async {
+    final id = ++_reqId;
+    _staleTimer?.cancel();
+    if (!silent) setState(() => _loading = true);
+    try {
+      final d = await ManagementService.dashboard(
+          period: _period, from: _from, to: _to);
+      if (!mounted || id != _reqId) return;
+      setState(() {
+        _data = d;
+        _error = null;
+        _loading = false;
+      });
+      // figures up to a day old are shown while new ones build
+      if (d.stale) {
+        _staleTimer =
+            Timer(const Duration(seconds: 20), () => _load(silent: true));
+      }
+      if (d.cheques != null) _loadPdc();
+    } catch (e) {
+      if (!mounted || id != _reqId) return;
+      setState(() {
+        _loading = false;
+        if (_data == null) _error = e.toString();
+      });
+      if (_data != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    }
+  }
+
+  Future<void> _loadPdc() async {
+    try {
+      final p = await ManagementService.pdc(direction: 'in', due: 'all', per: 1);
+      if (mounted) setState(() => _pdc = p);
+    } catch (_) {} // the tile falls back to the dashboard's cheques part
+  }
+
+  Future<void> _refresh() async {
+    _loadUnreadCount();
+    await _load(silent: true);
+  }
+
+  Future<void> _loadUnreadCount() async {
     try {
       final list = await NotificationService.getNotifications();
       final unread = list.where((e) {
@@ -184,627 +165,780 @@ class _DashboardScreenState extends State<DashboardScreen>
     } catch (_) {}
   }
 
-void _onApprovalsChanged() {
-    _loadApprovalSummary();
-    _loadUnreadCount();
+  Future<void> _fetchAppVersion() async {
+    final info = await PackageInfo.fromPlatform();
+    if (mounted) setState(() => _appVersion = info.version);
   }
 
-  Future<void> _loadApprovalSummary() async {
-    final s = await InvoiceApprovalService.getSummary();
-    if (!mounted) return;
+  // ───────────────────────── actions ─────────────────────────
+
+  void _setPeriod(String key) {
+    if (key == 'custom') {
+      _pickRange();
+      return;
+    }
+    if (key == _period) return;
+    setState(() => _period = key);
+    _load();
+  }
+
+  Future<void> _pickRange() async {
+    final now = DateTime.now();
+    final fmt = DateFormat('yyyy-MM-dd');
+    final r = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 3),
+      lastDate: now,
+      initialDateRange: (_from != null && _to != null)
+          ? DateTimeRange(
+              start: DateTime.parse(_from!), end: DateTime.parse(_to!))
+          : null,
+    );
+    if (r == null) return;
     setState(() {
-      _isApprover = s['is_approver'] == true;
-      _pendingApprovals = s['pending_count'] ?? 0;
+      _period = 'custom';
+      _from = fmt.format(r.start);
+      _to = fmt.format(r.end);
     });
+    _load();
   }
 
-  void _openApprovals() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const ApprovalListScreen()),
-    ).then((_) {
-      _loadApprovalSummary();
-      onRefreshHandler();
-    });
-  }
-
-  Future<void> clearSharedPreferences() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
-  }
-
-  Future<DashboardData> fetchDashboardData() async {
-    final response = await http.get(Uri.parse(
-        '${RestDatasource().BASE_URL}/api/manager_dashboard?store_id=${AppState().storeId}'));
-
-    if (response.statusCode == 200) {
-      print(response.request);
-      print(response.body);
-      final jsonData = jsonDecode(response.body);
-      return DashboardData.fromJson(jsonData['data']);
-    } else {
-      throw Exception('Failed to load data');
+  void _openAction(AppAction? a) {
+    if (a == null) return;
+    switch (a.screen) {
+      case 'invoice_approvals':
+        Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const ApprovalListScreen()))
+            .then((_) => _load(silent: true));
+        break;
+      case 'pdc':
+        Navigator.pushNamed(context, PdcScreen.routeName, arguments: {
+          'direction': 'in',
+          if (a.due != null) 'due': a.due,
+        });
+        break;
+      case 'dues':
+        Navigator.pushNamed(context, OverdueCustomerPage.routeName);
+        break;
     }
   }
 
-  Future<void> onRefreshHandler() async {
-    _loadApprovalSummary();
-    _loadUnreadCount();
-    setState(() {
-      dashboardData = fetchDashboardData();
-    });
-  }
-
-  Future<void> _fetchAppVersion() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    setState(() {
-      _appVersion = packageInfo.version;
-    });
-  }
-
-  void onTimePeriodChanged(bool isDaily) {
-    setState(() {
-      isDailySelected = isDaily;
-    });
-  }
+  // ───────────────────────── build ─────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppConfig.colorPrimary,
-        title: Text(
-          "Hello ${AppState().name}",
-          style: AppConfig.pageTitleStyle,
-        ),
-      iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-              IconButton(
-            onPressed: () =>
-                Navigator.pushNamed(context, NotificationPage.routeName)
-                    .then((_) => _loadUnreadCount()),
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.notifications, color: Colors.white),
-                if (notificationCount > 0)
-                  Positioned(
-                    right: -4,
-                    top: -4,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      constraints:
-                          const BoxConstraints(minWidth: 15, minHeight: 15),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFE8253A),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        notificationCount > 9 ? '9+' : '$notificationCount',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      drawer: SizedBox(
-        width: SizeConfig.blockSizeHorizontal * 55,
-        child: Drawer(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 10.0),
-            child: Column(
-              children: [
-                CommonWidgets.verticalSpace(8),
-                CircleAvatar(
-                    radius: 70.0,
-                    backgroundColor: Colors.transparent,
-                    child: Lottie.asset(
-                        'Assets/Images/Animation - 1722081243637.json',
-                        fit: BoxFit.cover,
-                        width: 70)),
-               ListTile(
-                  leading: const Icon(Icons.drive_file_rename_outline),
-                  title: const Text('Edit Profile'),
-                  onTap: () {
-                    print(AppState().routeId);
-                    print(AppState().vanId);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.call),
-                  title: const Text('Contact Us'),
-                  onTap: () {},
-                ),
-                ListTile(
-                  leading: const Icon(Icons.logout),
-                  title: const Text('Log Out'),
-                  onTap: () {
-                    conformation(context);
-                  },
-                ),
-                const Divider(),
-                Text('v$_appVersion'),
-              ],
-            ),
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: onRefreshHandler,
-        child: FutureBuilder<DashboardData>(
-          future: dashboardData,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return Center(
-                child: Shimmer.fromColors(
-                  baseColor: Colors.grey.shade300,
-                  highlightColor: Colors.white,
-                  child: Padding(
-                    padding: const EdgeInsets.all(35.0),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        key: _scaffoldKey,
+        backgroundColor: MC.mist,
+        drawer: _drawer(),
+        body: Stack(
+          children: [
+            RefreshIndicator(
+              onRefresh: _refresh,
+              edgeOffset: MediaQuery.of(context).padding.top,
+              child: CustomScrollView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
                     child: Column(
                       children: [
-                        Expanded(
-                          child: GridView.builder(
-                            scrollDirection: Axis.vertical,
-                            shrinkWrap: true,
-                            physics: const BouncingScrollPhysics(),
-                            itemCount: 12,
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              mainAxisExtent: 120,
-                              crossAxisSpacing: 20,
-                              mainAxisSpacing: 30,
-                            ),
-                            itemBuilder: (context, index) {
-                              return Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(10),
-                                  color: Colors.grey.shade200,
-                                ),
-                              );
-                            },
-                          ),
+                        _header(),
+                        // the white sheet slides up over the bottom of the chart
+                        Transform.translate(
+                          offset: const Offset(0, -28),
+                          child: _sheet(),
                         ),
                       ],
                     ),
                   ),
+                ],
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _collapsed,
+                builder: (_, c, __) => IgnorePointer(
+                  ignoring: !c,
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: c ? 1 : 0,
+                    child: _compactBar(),
+                  ),
                 ),
-              );
-            } else if (snapshot.hasError) {
-              return Center(child: Text('Error: ${snapshot.error}'));
-            } else if (snapshot.hasData) {
-              var data = snapshot.data!;
-              final todaySalesOrderGraph = data.todaySalesOrderGraph;
-              final monthSalesOrderGraph = data.monthSalesOrderGraph;
-              String formatToMillion(double number) {
-                return NumberFormat('#,##0.00').format(number);
-              }
-
-              final currentSalesGraph =
-                  isDailySelected ? data.todaySalesGraph : data.monthSalesGraph;
-              final currentSalesOrderGraph =
-                  isDailySelected ? todaySalesOrderGraph : monthSalesOrderGraph;
-
-              final currentVisibleGraphLength = selectedIndex == 0
-                  ? currentSalesGraph.length
-                  : currentSalesOrderGraph.length;
-
-              return SingleChildScrollView(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: SizeConfig.safeBlockVertical! * 2,
-                    ),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: SizeConfig.blockSizeHorizontal! * 3),
-                      child: Column(
-                        children: [
-                          if (_isApprover) ...[
-                            GestureDetector(
-                              onTap: _openApprovals,
-                              child: buildApprovalCard(),
-                            ),
-                            SizedBox(
-                                height: SizeConfig.safeBlockVertical! * 2),
-                          ],
-                          SizedBox(
-                            height: MediaQuery.of(context).size.height * .37,
-                            child: PageView.builder(
-                              controller: _pageController,
-                                                               itemCount: 1,
-                              itemBuilder: (context, pageIndex) {
-                                return SingleChildScrollView(
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      if (pageIndex == 0) ...[
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            GestureDetector(
-                                              onTap: () {
-                                                Navigator.pushNamed(
-                                                    context,
-                                                    SaleInvoiceScrreen
-                                                        .routeName);
-                                              },
-                                              child: buildCard(
-                                                  'Today\'s Sale',
-                                                  formatToMillion(data
-                                                      .todaySalesTotal)),
-                                            ),
-                                            GestureDetector(
-                                              onTap: () {
-                                                Navigator.pushNamed(
-                                                    context,
-                                                    SaleInvoiceScrreen
-                                                        .routeName);
-                                              },
-                                              child: buildCard(
-                                                  'This Month Sale',
-                                                  formatToMillion(data
-                                                      .monthSalesTotal)),
-                                            ),
-                                          ],
-                                        ),
-                                        SizedBox(
-                                          height:
-                                              SizeConfig.safeBlockVertical! * 2,
-                                        ),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            GestureDetector(
-                                              onTap: () {
-                                                Navigator.pushNamed(
-                                                    context,
-                                                    ReceiptScreen
-                                                        .receiptScreen);
-                                              },
-                                              child: colorCard(
-                                                  'Today\'s Collection',
-                                                  formatToMillion(data
-                                                      .todayCollectionTotal)),
-                                            ),
-                                            GestureDetector(
-                                              onTap: () {
-                                                Navigator.pushNamed(
-                                                    context,
-                                                    ReceiptScreen
-                                                        .receiptScreen);
-                                              },
-                                              child: colorCard(
-                                                  'This Month Collection',
-                                                  formatToMillion(data
-                                                      .monthCollectionTotal)),
-                                            ),
-                                          ],
-                                        ),
-                                        SizedBox(
-                                          height:
-                                              SizeConfig.safeBlockVertical! * 2,
-                                        ),
-                                Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            GestureDetector(
-                                              child: buildCard('PDC'),
-                                            ),
-                                            GestureDetector(
-                                              onTap: () {
-                                                Navigator.pushNamed(
-                                                    context,
-                                                    OverdueCustomerPage
-                                                        .routeName);
-                                              },
-                                              child: buildCard('All Dues'),
-                                            ),
-                                          ],
-                                        ),
-                                        SizedBox(
-                                          height:
-                                              SizeConfig.safeBlockVertical! * 2,
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          SizedBox(
-                            height: SizeConfig.safeBlockVertical! * 3,
-                          ),
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const SizedBox(height: 10),
-                              if (currentVisibleGraphLength > 6)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.swipe,
-                                        size: 14,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        "Swipe chart to see more",
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: Colors.grey.shade600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              IndexedStack(
-                                index: selectedIndex,
-                                children: [
-                                  SizedBox(
-                                    width: MediaQuery.of(context).size.width,
-                                    height: 300,
-                                    child: SfCartesianChart(
-                                      primaryXAxis: CategoryAxis(
-                                        arrangeByIndex: true,
-                                        edgeLabelPlacement:
-                                            EdgeLabelPlacement.shift,
-                                        autoScrollingDelta: 6,
-                                        autoScrollingMode:
-                                            AutoScrollingMode.start,
-                                      ),
-                                      zoomPanBehavior: ZoomPanBehavior(
-                                        enablePanning: true,
-                                        zoomMode: ZoomMode.x,
-                                      ),
-                                      tooltipBehavior:
-                                          TooltipBehavior(enable: true),
-                                      trackballBehavior: TrackballBehavior(
-                                        enable: true,
-                                        activationMode: ActivationMode.singleTap,
-                                        tooltipSettings:
-                                            const InteractiveTooltip(
-                                          enable: true,
-                                          color: Colors.black,
-                                          textStyle: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                        builder: (BuildContext context,
-                                            TrackballDetails details) {
-                                          final int index = details.pointIndex!;
-                                          final SalesData salesData =
-                                              isDailySelected
-                                                  ? data.todaySalesGraph[index]
-                                                  : data.monthSalesGraph[index];
-                                          return Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                                color: Colors.black,
-                                                borderRadius:
-                                                    BorderRadius.circular(5)),
-                                            child: Text(salesData.name,
-                                                style: const TextStyle(
-                                                    color: Colors.white)),
-                                          );
-                                        },
-                                      ),
-                                      series: <CartesianSeries>[
-                                        StackedColumnSeries<SalesData, String>(
-                                          dataSource: isDailySelected
-                                              ? data.todaySalesGraph
-                                              : data.monthSalesGraph,
-                                          xValueMapper: (SalesData sales, _) =>
-                                              sales.name.length > 3
-                                                  ? sales.name.substring(0, 3)
-                                                  : sales.name,
-                                          yValueMapper: (SalesData sales, _) =>
-                                              sales.sales,
-                                          name: 'Sales',
-                                          enableTooltip: true,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: MediaQuery.of(context).size.width,
-                                    height: 300,
-                                    child: SfCartesianChart(
-                                      primaryXAxis: CategoryAxis(
-                                        labelRotation: 0,
-                                        edgeLabelPlacement:
-                                            EdgeLabelPlacement.shift,
-                                        arrangeByIndex: true,
-                                        interval: 1,
-                                        autoScrollingDelta: 6,
-                                        autoScrollingMode:
-                                            AutoScrollingMode.start,
-                                      ),
-                                      primaryYAxis: const NumericAxis(
-                                        labelStyle: TextStyle(
-                                            color: Colors.black,
-                                            fontWeight: FontWeight.bold),
-                                      ),
-                                      zoomPanBehavior: ZoomPanBehavior(
-                                        enablePanning: true,
-                                        zoomMode: ZoomMode.x,
-                                      ),
-                                      tooltipBehavior:
-                                          TooltipBehavior(enable: true),
-                                      trackballBehavior: TrackballBehavior(
-                                        enable: true,
-                                        activationMode: ActivationMode.singleTap,
-                                        tooltipSettings:
-                                            const InteractiveTooltip(
-                                          enable: true,
-                                          color: Colors.black,
-                                          textStyle: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.bold),
-                                        ),
-                                        builder: (BuildContext context,
-                                            TrackballDetails details) {
-                                          final int index = details.pointIndex!;
-                                          final SalesData salesData =
-                                              isDailySelected
-                                                  ? data.todaySalesOrderGraph[
-                                                      index]
-                                                  : data.monthSalesOrderGraph[
-                                                      index];
-                                          return Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                                color: Colors.black,
-                                                borderRadius:
-                                                    BorderRadius.circular(5)),
-                                            child: Text(salesData.name,
-                                                style: const TextStyle(
-                                                    color: Colors.white)),
-                                          );
-                                        },
-                                      ),
-                                      series: <CartesianSeries>[
-                                        StackedColumnSeries<SalesData, String>(
-                                          dataSource: isDailySelected
-                                              ? data.todaySalesOrderGraph
-                                              : data.monthSalesOrderGraph,
-                                          xValueMapper: (SalesData sales, _) =>
-                                              sales.name.length > 3
-                                                  ? sales.name.substring(0, 3)
-                                                  : sales.name,
-                                          yValueMapper: (SalesData sales, _) =>
-                                              sales.sales,
-                                          name: 'Sales Order',
-                                          enableTooltip: true,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  InkWell(
-                                    onTap: () => onTimePeriodChanged(true),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        border: Border.all(color: Colors.black),
-                                        color: (!isDailySelected)
-                                            ? AppConfig.backButtonColor
-                                            : AppConfig.colorPrimary,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      width: 100,
-                                      height: 30,
-                                      child: Center(
-                                        child: Text(
-                                          'Daily',
-                                          style: TextStyle(
-                                            color: (!isDailySelected)
-                                                ? AppConfig.textBlack
-                                                : AppConfig.backButtonColor,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  InkWell(
-                                    onTap: () => onTimePeriodChanged(false),
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        border: Border.all(color: Colors.black),
-                                        color: (isDailySelected)
-                                            ? AppConfig.backButtonColor
-                                            : AppConfig.colorPrimary,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      width: 100,
-                                      height: 30,
-                                      child: Center(
-                                        child: Text(
-                                          'Monthly',
-                                          style: TextStyle(
-                                            color: (isDailySelected)
-                                                ? AppConfig.textBlack
-                                                : AppConfig.backButtonColor,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 30),
-                        ],
-                      ),
-                    ),
-                    SizedBox(
-                      height: SizeConfig.safeBlockVertical! * 4,
-                    )
-                  ],
-                ),
-              );
-            } else {
-              return const Center(child: Text('No Data Available'));
-            }
-          },
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-   Widget buildApprovalCard() {
+  // ───────────────────────── header ─────────────────────────
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    final g = h < 12 ? 'morning' : (h < 17 ? 'afternoon' : 'evening');
+    final n = (AppState().name ?? '').trim();
+    return n.isEmpty ? 'Good $g' : 'Good $g, $n';
+  }
+
+  Widget _header() {
+    final d = _data;
+    final sales = d?.kpis?.tile('sales');
+    final dec = d?.currencyDecimals ?? 2;
+    final (whole, frac) = MF.split(sales?.value ?? 0, decimals: dec);
+    final ch = sales?.change;
+    final tail = [
+      if (d != null) 'vs ${d.period.vs}',
+      if ((sales?.sub ?? '').isNotEmpty) sales!.sub,
+      if ((sales?.note ?? '').isNotEmpty) sales!.note!,
+    ].join(' · ');
+    final trend = d?.trend;
+
     return Container(
-      height: SizeConfig.safeBlockVertical! * 9,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        color: AppConfig.colorPrimary,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      color: MC.ink,
+      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.fact_check, color: Colors.white),
-          const SizedBox(width: 8),
-          const Text('Invoice Approvals',
-              style: TextStyle(color: Colors.white, fontSize: 16)),
-          if (_pendingApprovals > 0) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8253A),
-                borderRadius: BorderRadius.circular(10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () => _scaffoldKey.currentState?.openDrawer(),
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                          colors: [Color(0xFF7C73FF), MC.indigo]),
+                    ),
+                    child: Text(
+                      ((AppState().name ?? '?').trim().isEmpty
+                              ? '?'
+                              : AppState().name!.trim()[0])
+                          .toUpperCase(),
+                      style: MT.body.copyWith(
+                          color: Colors.white, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_greeting(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MT.title
+                              .copyWith(color: Colors.white, fontSize: 16)),
+                      Text(
+                          d == null || d.generatedAt.isEmpty
+                              ? ' '
+                              : 'Updated ${d.generatedAt}',
+                          style: MT.onDark.copyWith(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () =>
+                      Navigator.pushNamed(context, NotificationPage.routeName)
+                          .then((_) => _loadUnreadCount()),
+                  child: Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.08),
+                        shape: BoxShape.circle),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        const Icon(Icons.notifications_none_rounded,
+                            color: Colors.white, size: 22),
+                        if (notificationCount > 0)
+                          Positioned(
+                            right: 11,
+                            top: 10,
+                            child: Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: MC.saffron,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: MC.ink, width: 1.5),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _periodChips(),
+          const SizedBox(height: 20),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(sales?.label ?? 'Net sales', style: MT.onDark),
+                const SizedBox(height: 4),
+                Opacity(
+                  opacity: _data == null ? 0.35 : 1,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(AppState().currencyCode,
+                            style: MT.bigCurrency),
+                        const SizedBox(width: 6),
+                        Text(whole, style: MT.big),
+                        Text(frac, style: MT.bigDecimals),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text.rich(
+                  TextSpan(
+                    style: MT.onDark.copyWith(fontSize: 13),
+                    children: [
+                      if (ch != null)
+                        TextSpan(
+                          text: '${MF.pct(ch)}  ',
+                          style: TextStyle(
+                              color: ch >= 0
+                                  ? const Color(0xFF2FD1BC)
+                                  : const Color(0xFFFF7A7E),
+                              fontWeight: FontWeight.w600),
+                        ),
+                      TextSpan(text: tail),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Sparkline(
+            current: (trend != null && trend.current.length >= 2)
+                ? trend.current
+                : (sales?.spark ?? const []),
+            previous: trend?.previous ?? const [],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _periodChips() {
+    const items = [
+      ['today', 'Today'],
+      ['week', 'Week'],
+      ['month', 'Month'],
+      ['year', 'Year'],
+      ['custom', 'Dates'],
+    ];
+    String label(String key, String fallback) {
+      if (key == 'custom' && _period == 'custom' && _from != null && _to != null) {
+        final f = DateFormat('d MMM');
+        return '${f.format(DateTime.parse(_from!))} – ${f.format(DateTime.parse(_to!))}';
+      }
+      return fallback;
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          for (final it in items)
+            Padding(
+              padding: const EdgeInsets.only(right: 22),
+              child: InkWell(
+                onTap: () => _setPeriod(it[0]),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label(it[0], it[1]),
+                      style: MT.body.copyWith(
+                        color: _period == it[0] ? Colors.white : Colors.white54,
+                        fontWeight: _period == it[0]
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      height: 2,
+                      width: 22,
+                      decoration: BoxDecoration(
+                        color:
+                            _period == it[0] ? MC.saffron : Colors.transparent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Text(
-                '$_pendingApprovals',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// One-line bar that fades in once the top area has scrolled away.
+  Widget _compactBar() {
+    final d = _data;
+    final sales = d?.kpis?.tile('sales');
+    const quick = [
+      ['today', 'Today'],
+      ['week', 'Week'],
+      ['month', 'Month'],
+    ];
+    return Container(
+      color: MC.ink,
+      padding: EdgeInsets.fromLTRB(
+          16, MediaQuery.of(context).padding.top + 8, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(d?.period.label ?? '',
+                    style: MT.title.copyWith(color: Colors.white)),
+                Text(
+                    'Net sales ${MF.money(sales?.value ?? 0, decimals: d?.currencyDecimals ?? 2)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MT.onDark.copyWith(fontSize: 12)),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(MR.chip),
+            ),
+            child: Row(
+              children: [
+                for (final q in quick)
+                  GestureDetector(
+                    onTap: () => _setPeriod(q[0]),
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _period == q[0] ? Colors.white : Colors.transparent,
+                        borderRadius: BorderRadius.circular(MR.chip),
+                      ),
+                      child: Text(q[1],
+                          style: MT.chip.copyWith(
+                              fontSize: 12.5,
+                              color: _period == q[0] ? MC.ink : Colors.white60)),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ───────────────────────── sheet ─────────────────────────
+
+  Widget _sheet() {
+    final d = _data;
+    final minH =
+        MediaQuery.of(context).size.height - 240; // keep the sheet full-height
+
+    Widget body;
+    if (d == null) {
+      body = _error != null ? _errorBox() : _skeleton();
+    } else {
+      final att = d.attention?.items ?? const <AttentionItem>[];
+      final sal = d.salesmen;
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _kpiCard(d),
+          if (att.isNotEmpty) ...[
+            const SizedBox(height: 22),
+          _sectionHeader('Waiting on you', trailing: '${att.length}'),
+            _attentionCard(att),
+          ],
+          if (sal != null && sal.sales.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            _salesmenSection(d),
+          ],
+          if (d.aging != null && d.aging!.buckets.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            _agingSection(d.aging!),
+          ],
+          if (d.customers != null && d.customers!.rows.isNotEmpty) ...[
+            const SizedBox(height: 22),
+            _customersSection(d),
+          ],
+        ],
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: minH),
+      decoration: const BoxDecoration(
+        color: MC.mist,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(MR.sheetTop)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+          16, 16, 16, 28 + MediaQuery.of(context).padding.bottom + 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 3,
+            child: _loading && d != null
+                ? const LinearProgressIndicator(
+                    color: MC.indigo, backgroundColor: Colors.transparent)
+                : null,
+          ),
+          const SizedBox(height: 10),
+          body,
+        ],
+      ),
+    );
+  }
+
+  Widget _skeleton() {
+    Widget box(double h) => Container(
+          height: h,
+          margin: const EdgeInsets.only(bottom: 18),
+          decoration: BoxDecoration(
+              color: Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(MR.card)),
+        );
+    return Shimmer.fromColors(
+      baseColor: Colors.grey.shade300,
+      highlightColor: Colors.white,
+      child: Column(children: [box(210), box(200), box(260)]),
+    );
+  }
+
+  Widget _errorBox() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 50),
+        child: Center(
+          child: Column(
+            children: [
+              Text(_error ?? 'Something went wrong',
+                  textAlign: TextAlign.center,
+                  style: MT.label.copyWith(fontSize: 14, color: MC.rose)),
+              const SizedBox(height: 12),
+              TextButton(onPressed: _load, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+
+  // ───────────────────────── small builders ─────────────────────────
+
+  Widget _card({required Widget child, EdgeInsets? padding}) => Material(
+        color: MC.card,
+        borderRadius: BorderRadius.circular(MR.card),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+            padding: padding ?? const EdgeInsets.all(16), child: child),
+      );
+
+  Widget _sectionHeader(String title, {String? trailing, VoidCallback? onLink, String? link}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+      child: Row(
+        children: [
+          Expanded(child: Text(title, style: MT.title)),
+          if (trailing != null)
+            Text(trailing, style: MT.link),
+          if (link != null)
+            InkWell(onTap: onLink, child: Text(link, style: MT.link)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tag(String text, Color fg, Color bg) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration:
+            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+        child: Text(text,
+            style: MT.label
+                .copyWith(color: fg, fontSize: 11.5, fontWeight: FontWeight.w500)),
+      );
+
+   Widget _change(double? pct, String tail) {
+  
+    final t = (pct == null && tail.startsWith(', ')) ? tail.substring(2) : tail;
+    final glue = (t.isEmpty || t.startsWith(',')) ? '' : ' ';
+    return Text.rich(
+      TextSpan(
+        style: MT.label.copyWith(fontSize: 12),
+        children: [
+          if (pct != null)
+            TextSpan(
+              text: '${MF.pct(pct, digits: 0)}$glue',
+              style: TextStyle(
+                  color: MF.pctColor(pct), fontWeight: FontWeight.w600),
+            ),
+          TextSpan(text: t),
+        ],
+      ),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  // ───────────────────────── KPI card (one card, 2 × 2) ─────────────────────────
+
+  Widget _cell({
+    required String label,
+    required String value,
+    Widget? bottom,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(label, style: MT.label)),
+                if (onTap != null)
+                  const Icon(Icons.chevron_right_rounded,
+                      size: 18, color: MC.muted),
+              ],
+            ),
+            const SizedBox(height: 6),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(value, style: MT.figure),
+            ),
+            if (bottom != null) ...[const SizedBox(height: 8), bottom],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _kpiCard(ManagementDashboard d) {
+    final dec = d.currencyDecimals;
+    final cells = <Widget>[];
+
+    // Collection
+    final c = d.collections;
+    if (c != null) {
+      const kindColors = {'cash': MC.teal, 'cheque': MC.indigo, 'bank': MC.lavender};
+      cells.add(_cell(
+        label: 'Collected',
+        value: MF.money(c.total, decimals: dec),
+        onTap: () => Navigator.pushNamed(context, ReceiptScreen.receiptScreen),
+        bottom: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SegBar(
+              values: [for (final k in c.byKind) k.value],
+              colors: [
+                for (final k in c.byKind)
+                  kindColors[k.key] ?? MC.lavender
+              ],
+            ),
+            const SizedBox(height: 8),
+            _change(c.change, 'from ${c.count} receipts'),
+          ],
+        ),
+      ));
+    }
+
+    // Receivables
+    final r = d.kpis?.tile('receivables');
+    if (r != null) {
+      cells.add(_cell(
+        label: r.label.isEmpty ? 'Receivable' : r.label,
+        value: MF.money(r.value, decimals: dec),
+        onTap: () =>
+            Navigator.pushNamed(context, OverdueCustomerPage.routeName),
+        bottom: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            MiniBar(
+                fraction: (r.barPct ?? 0) / 100, color: MC.rose, height: 5),
+            const SizedBox(height: 8),
+            Text(
+                '${MF.money(r.barValue ?? 0, decimals: (r.barValue ?? 0) < 100 ? dec : 0)} overdue',
+                style: MT.label.copyWith(color: MC.rose, fontSize: 12)),
+            if (r.sub.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(r.sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MT.label.copyWith(fontSize: 11.5)),
+            ],
+          ],
+        ),
+      ));
+    }
+
+    // PDC in hand
+    if (d.cheques != null) {
+      final all = _pdc?.tab('all');
+      final over = _pdc?.tab('overdue')?.count ?? 0;
+      final week = _pdc?.tab('week')?.count ?? 0;
+      cells.add(_cell(
+        label: 'Cheques in hand',
+        value: MF.money(all?.amount ?? d.cheques!.dueOrOverdue, decimals: dec),
+        onTap: () => Navigator.pushNamed(context, PdcScreen.routeName),
+        bottom: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            if (over > 0) _tag('$over late', MC.rose, MC.tint(MC.rose)),
+            if (week > 0)
+              _tag('$week this week', _amber, MC.tint(MC.saffron)),
+          ],
+        ),
+      ));
+    }
+
+    // Sales orders
+    final o = d.kpis?.tile('orders');
+    if (o != null) {
+      cells.add(_cell(
+        label: o.label.isEmpty ? 'Sales orders' : o.label,
+        value: MF.money(o.value, decimals: dec),
+        // TODO: open the sales orders list here if you want a tap target
+        bottom: _change(o.change, o.sub.isEmpty ? '' : ', ${o.sub}'),
+      ));
+    }
+
+    // Extra tiles the server may add (cash, payables, purchases, profit)
+    for (final t in d.kpis?.tiles ?? const <KpiTile>[]) {
+      if (const ['sales', 'receivables', 'orders'].contains(t.key)) continue;
+      cells.add(_cell(
+        label: t.label,
+        value: MF.money(t.value, decimals: dec),
+      bottom: _change(t.change, (t.change != null && t.sub.isNotEmpty) ? ', ${t.sub}' : t.sub),
+      ));
+    }
+
+    if (cells.isEmpty) return const SizedBox.shrink();
+
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 2) {
+      if (i > 0) rows.add(const Divider(height: 1, color: MC.hairline));
+      rows.add(IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: cells[i]),
+            Container(width: 1, color: MC.hairline),
+            Expanded(child: i + 1 < cells.length ? cells[i + 1] : const SizedBox()),
+          ],
+        ),
+      ));
+    }
+    return _card(padding: EdgeInsets.zero, child: Column(children: rows));
+  }
+
+  // ───────────────────────── needs attention ─────────────────────────
+
+  IconData _attIcon(AppAction? a) {
+    switch (a?.screen) {
+      case 'invoice_approvals':
+        return Icons.fact_check_outlined;
+      case 'pdc':
+        return Icons.payments_outlined;
+      case 'dues':
+        return Icons.schedule_rounded;
+      default:
+        return Icons.info_outline_rounded;
+    }
+  }
+
+  Widget _attentionCard(List<AttentionItem> items) {
+    return _card(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: Divider(height: 1, color: MC.hairline),
+              ),
+            InkWell(
+              onTap: items[i].action == null
+                  ? null
+                  : () => _openAction(items[i].action),
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: MC.tint(MC.tone(items[i].tone)),
+                        borderRadius: BorderRadius.circular(MR.tile),
+                      ),
+                      child: Icon(_attIcon(items[i].action),
+                          color: MC.tone(items[i].tone), size: 21),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(items[i].title,
+                              style: MT.body.copyWith(
+                                  fontWeight: FontWeight.w600, fontSize: 14)),
+                          if (items[i].detail.isNotEmpty)
+                            Text(items[i].detail,
+                                style: MT.label.copyWith(fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                    if (items[i].amount != null) ...[
+                      const SizedBox(width: 8),
+                      Text(MF.whole(items[i].amount!),
+                          style: MT.body.copyWith(fontWeight: FontWeight.w600)),
+                    ],
+                    if (items[i].action != null)
+                      const Icon(Icons.chevron_right_rounded,
+                          size: 18, color: MC.muted),
+                  ],
                 ),
               ),
             ),
@@ -814,49 +948,297 @@ void _onApprovalsChanged() {
     );
   }
 
-  Widget buildCard(String title, [String? amount]) {
-    return Container(
-      height: SizeConfig.safeBlockVertical! * 11,
-      width: SizeConfig.blockSizeHorizontal * 46,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(5),
-        color: AppConfig.colorPrimary,
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(title, style: const TextStyle(color: Colors.white)),
-          if (amount != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              amount,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: AppConfig.textCaptionSize,
+  // ───────────────────────── salesmen ─────────────────────────
+
+  List<_RowData> _rowsFor(ManagementDashboard d, int tab) {
+    if (tab == 1) {
+      final u = d.collections?.byUser ?? const <NameValue>[];
+      final top = u.isEmpty ? 0.0 : u.first.value;
+      return [
+        for (final r in u)
+          _RowData(r.name, r.value, top <= 0 ? 0 : r.value / top, null, null)
+      ];
+    }
+    final src = tab == 2 ? (d.salesmen?.orders ?? const []) : (d.salesmen?.sales ?? const <SalesmanRow>[]);
+    final maxPct = src.isEmpty
+        ? 0.0
+        : src.map((e) => e.pctOfTop).reduce((a, b) => a > b ? a : b);
+    final scale = maxPct <= 1.0 ? 1.0 : 100.0; // accepts 0..1 or 0..100
+    return [
+      for (final r in src)
+        _RowData(r.name, r.value, r.pctOfTop / scale, r.change,
+            '${r.count} inv · ${r.share.toStringAsFixed(0)}%')
+    ];
+  }
+
+  Widget _salesmenSection(ManagementDashboard d) {
+    final tabs = <(int, String)>[
+      (0, 'Sales'),
+      if ((d.collections?.byUser ?? const []).isNotEmpty) (1, 'Collected'),
+      if (d.salesmen?.orders != null) (2, 'Orders'),
+    ];
+    if (!tabs.any((t) => t.$1 == _salesTab)) _salesTab = 0;
+    final rows = _rowsFor(d, _salesTab);
+    final title = tabs.firstWhere((t) => t.$1 == _salesTab).$2;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader(
+          'Salesmen',
+          link: rows.length > 5 ? 'See all' : null,
+          onLink: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => _AllRowsPage(title: 'Salesmen · $title', rows: rows)),
+          ),
+        ),
+        _card(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  for (final t in tabs)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 20),
+                      child: InkWell(
+                        onTap: () => setState(() => _salesTab = t.$1),
+                        child: Column(
+                          children: [
+                            Text(t.$2,
+                                style: MT.body.copyWith(
+                                    color: _salesTab == t.$1 ? MC.text : MC.muted,
+                                    fontWeight: _salesTab == t.$1
+                                        ? FontWeight.w600
+                                        : FontWeight.w400)),
+                            const SizedBox(height: 6),
+                            Container(
+                              height: 2,
+                              width: 30,
+                              color: _salesTab == t.$1
+                                  ? MC.indigo
+                                  : Colors.transparent,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ),
-          ],
-        ],
-      ),
+              const Divider(height: 1, color: MC.hairline),
+              for (var i = 0; i < rows.length && i < 5; i++) ...[
+                if (i > 0) const Divider(height: 1, color: MC.hairline),
+                _PersonRow(data: rows[i], index: i),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  Widget colorCard(String title, String amount) {
-    return Container(
-      height: SizeConfig.safeBlockVertical! * 11,
-      width: SizeConfig.blockSizeHorizontal * 46,
-      decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5), color: const Color(0xFF06aedf)),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(title, style: const TextStyle(color: Colors.white)),
-          const SizedBox(height: 8),
-          Text(
-            amount,
-            style: const TextStyle(color: Colors.white, fontSize: 18),
+  // ───────────────────────── receivables by age ─────────────────────────
+
+  Widget _agingSection(AgingPart a) {
+    final n = a.buckets.length;
+    Color colorAt(int i) => MC.aging[
+        n <= 1 ? 0 : (i * (MC.aging.length - 1) / (n - 1)).round()];
+
+    Widget legend(int i) => Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration:
+                  BoxDecoration(color: colorAt(i), shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(a.buckets[i].label,
+                    style: MT.label.copyWith(fontSize: 12.5))),
+            Text(MF.whole(a.buckets[i].value),
+                style: MT.body.copyWith(fontSize: 13)),
+          ],
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader('Receivable by age',
+            link: 'All dues',
+            onLink: () =>
+                Navigator.pushNamed(context, OverdueCustomerPage.routeName)),
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text('Total owed', style: MT.label)),
+                  Text(MF.whole(a.total), style: MT.figure),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SegBar(
+                values: [for (final b in a.buckets) b.value],
+                colors: [for (var i = 0; i < n; i++) colorAt(i)],
+                height: 6,
+              ),
+              const SizedBox(height: 14),
+              for (var i = 0; i < n; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    children: [
+                      Expanded(child: legend(i)),
+                      const SizedBox(width: 18),
+                      Expanded(child: i + 1 < n ? legend(i + 1) : const SizedBox()),
+                    ],
+                  ),
+                ),
+              if (a.credits != 0)
+                Text('Customer credits ${MF.whole(a.credits)}',
+                    style: MT.label.copyWith(fontSize: 12)),
+              if (a.topOverdue.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                const Divider(height: 1, color: MC.hairline),
+                for (var i = 0; i < a.topOverdue.length && i < 5; i++) ...[
+                  if (i > 0) const Divider(height: 1, color: MC.hairline),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(a.topOverdue[i].name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: MT.body.copyWith(
+                                      fontWeight: FontWeight.w600, fontSize: 14)),
+                              Text('${a.topOverdue[i].days} days overdue',
+                                  style: MT.label.copyWith(fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(MF.whole(a.topOverdue[i].value),
+                            style: MT.body.copyWith(
+                                color: MC.rose, fontWeight: FontWeight.w600)),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────── top customers ─────────────────────────
+
+  Widget _customersSection(ManagementDashboard d) {
+    final rows = d.customers!.rows;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionHeader('Top customers'),
+        _card(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              for (var i = 0; i < rows.length && i < 10; i++) ...[
+                if (i > 0) const Divider(height: 1, color: MC.hairline),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(rows[i].name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: MT.body.copyWith(
+                                    fontWeight: FontWeight.w600, fontSize: 14)),
+                            Text(
+                                '${rows[i].share.toStringAsFixed(1)}% of sales · balance ${MF.whole(rows[i].balance)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: MT.label.copyWith(fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(MF.whole(rows[i].value),
+                              style: MT.body
+                                  .copyWith(fontWeight: FontWeight.w600)),
+                          if (rows[i].change != null)
+                            _change(rows[i].change, ''),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ───────────────────────── drawer / logout (unchanged) ─────────────────────────
+
+  Widget _drawer() {
+    return SizedBox(
+      width: SizeConfig.blockSizeHorizontal * 55,
+      child: Drawer(
+        child: Padding(
+          padding: const EdgeInsets.only(left: 10.0),
+          child: Column(
+            children: [
+              CommonWidgets.verticalSpace(8),
+              CircleAvatar(
+                  radius: 70.0,
+                  backgroundColor: Colors.transparent,
+                  child: Lottie.asset(
+                      'Assets/Images/Animation - 1722081243637.json',
+                      fit: BoxFit.cover,
+                      width: 70)),
+              ListTile(
+                leading: const Icon(Icons.drive_file_rename_outline),
+                title: const Text('Edit Profile'),
+                onTap: () {
+                  print(AppState().routeId);
+                  print(AppState().vanId);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.call),
+                title: const Text('Contact Us'),
+                onTap: () {},
+              ),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: const Text('Log Out'),
+                onTap: () {
+                  conformation(context);
+                },
+              ),
+              const Divider(),
+              Text('v$_appVersion'),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -892,6 +1274,7 @@ void _onApprovalsChanged() {
             await serverLogout();
             SharedPref().clear();
             await TokenStore.clear();
+            await AppAccess.setFromLogin(null); // NEW
             AppState().loginState = "";
             Navigator.of(context).pushNamedAndRemoveUntil(
                 LoginScreen.routeName, (Route<dynamic> route) => false);
@@ -947,6 +1330,115 @@ void _onApprovalsChanged() {
       builder: (BuildContext context) {
         return alert;
       },
+    );
+  }
+}
+
+// ───────────────────────── salesman rows + "See all" page ─────────────────────────
+
+class _RowData {
+  final String name;
+  final double value;
+  final double fraction; // bar width 0..1, against the first row
+  final double? change; // % vs previous period
+  final String? sub;
+  const _RowData(this.name, this.value, this.fraction, this.change, this.sub);
+}
+
+class _PersonRow extends StatelessWidget {
+  final _RowData data;
+  final int index;
+  const _PersonRow({required this.data, required this.index});
+
+  @override
+  Widget build(BuildContext context) {
+    final ch = data.change;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          MgmtAvatar(name: data.name, index: index),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(data.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: MT.body.copyWith(
+                              fontWeight: FontWeight.w600, fontSize: 14)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(MF.whole(data.value),
+                        style: MT.body.copyWith(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    Expanded(
+                        child: MiniBar(fraction: data.fraction, color: MC.indigo)),
+                    SizedBox(
+                      width: 56,
+                      child: Text(
+                        ch == null ? '' : MF.pct(ch, digits: 0)!,
+                        textAlign: TextAlign.right,
+                        style: MT.label.copyWith(
+                            fontSize: 11.5,
+                            color: MF.pctColor(ch),
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AllRowsPage extends StatelessWidget {
+  final String title;
+  final List<_RowData> rows;
+  const _AllRowsPage({required this.title, required this.rows});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: MC.mist,
+      appBar: AppBar(
+        backgroundColor: MC.ink,
+        foregroundColor: Colors.white,
+        title: Text(title, style: MT.title.copyWith(color: Colors.white)),
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: MC.card,
+              borderRadius: BorderRadius.circular(MR.card),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, color: MC.hairline),
+                  _PersonRow(data: rows[i], index: i),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

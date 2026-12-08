@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:mobizapp/Models/appstate.dart';
 
 class PickingScannerScreen extends StatefulWidget {
   static const routeName = "/PickingScannerScreen";
-  const PickingScannerScreen({super.key});
+  final String? unitId;
+  const PickingScannerScreen({super.key, this.unitId});
 
   @override
   State<PickingScannerScreen> createState() => _PickingScannerScreenState();
@@ -38,9 +40,14 @@ class _PickingScannerScreenState extends State<PickingScannerScreen> {
 
     setState(() => isLoading = true);
 
-    final url = Uri.parse(
-      "https://api.mobiz.ae/api/scan-qr-barcode?scanData=$scanData",
-    );
+  final url = Uri.parse("https://api.mobiz.ae/api/scan-qr-barcode").replace(
+  queryParameters: {
+    "scanData": scanData,
+    "store_id": '${AppState().storeId}',
+    if (widget.unitId != null && widget.unitId!.isNotEmpty)
+      "unit_id": widget.unitId!,
+  },
+);
 
     try {
       final response = await http.get(url);
@@ -50,15 +57,18 @@ class _PickingScannerScreenState extends State<PickingScannerScreen> {
         final decoded = jsonDecode(response.body);
 
         if (decoded["status"] == true) {
-          final Map<String, dynamic> productData = {
-            "product_id": decoded["product_id"],
-            "product_name": decoded["product_name"],
-            "unit": decoded["unit"],
-            "unit_name": decoded["unit_name"],
-            "quantity": decoded["quantity"],
-            "batch": decoded["batch"] ?? "",
-            "expiry": decoded["expire"] ?? "",
-          };
+      final Map<String, dynamic> productData = {
+  "product_id": decoded["product_id"],
+  "product_name": decoded["product_name"],
+  "unit": decoded["unit"],
+  "unit_id": decoded["unit_id"] ?? decoded["unit"],
+  "unit_name": decoded["unit_name"],
+  "scanned_unit_name": decoded["scanned_unit_name"] ?? "",
+  "per_scan": decoded["per_scan"],
+  "quantity": decoded["quantity"],
+  "batch": decoded["batch"] ?? "",
+  "expiry": decoded["expire"] ?? "",
+};
 
           Navigator.pop(context, {"data": productData});
         } else {

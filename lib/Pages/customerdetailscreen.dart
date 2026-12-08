@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
+import 'package:mobizapp/Utilities/app_access.dart';
 import 'package:mobizapp/Utilities/location_utils.dart';
 import 'package:mobizapp/Components/commonwidgets.dart';
 import 'package:mobizapp/Models/appstate.dart';
@@ -146,7 +147,26 @@ String? code;
       );
     }
   }
-  Future<void> fetchCustomerIcons() async {
+ Future<void> fetchCustomerIcons() async {
+    final access = AppAccess.current;
+    if (access != null) {
+      setState(() {
+        appIcons = (access.screens['Customer'] ?? [])
+            .map<dynamic>((p) => {
+                  'icon': [
+                    {
+                      'icon': p['icon'],
+                      'name': p['name'],
+                      'url': p['url'],
+                    }
+                  ]
+                })
+            .toList();
+        paginatedIcons = _paginateList(appIcons, 9);
+      });
+      return;
+    }
+
     try {
       final response = await http
           .get(Uri.parse(
@@ -749,8 +769,9 @@ String? code;
     String? routeName,
   }) {
     return GestureDetector(
-      onTap: () async {
+   onTap: () async {
         if (routeName != null) {
+          if (!AppAccess.guard(context, routeName)) return;
           switch (routeName) {
             case 'CustomerRegistration':
               final result = await Navigator.pushNamed(

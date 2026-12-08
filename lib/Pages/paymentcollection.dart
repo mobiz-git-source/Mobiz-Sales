@@ -66,6 +66,7 @@ class _PaymentCollectionScreenState extends State<PaymentCollectionScreen> {
   bool group = false;
   bool isSaving = false;
   int? selectedIndex;
+  bool keepAsAdvance = false; // NEW
 
   String formatDate(String date) {
     return DateHelper.displayDate(date);
@@ -223,8 +224,62 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
     return roundedDouble(value); // FIX
   }
 
+   // ---------------- ADVANCE HELPERS (NEW) ----------------
+  double getTotalOutstanding() {
+    double t = 0.0;
+    for (final inv in invoices) {
+      t += double.tryParse(inv.balance.toString()) ?? 0.0;
+    }
+    return roundedDouble(t);
+  }
+
+  // every open invoice/return allocated in full?
+  bool _allInvoicesFullyAllocated() {
+    if (enteredValues.length != invoices.length) return false;
+    for (int i = 0; i < invoices.length; i++) {
+      final bal =
+          roundedDouble(double.tryParse(invoices[i].balance.toString()) ?? 0.0);
+      final ent = roundedDouble(double.tryParse(enteredValues[i]) ?? 0.0);
+      if (ent != bal) return false;
+    }
+    return true;
+  }
+
+   bool get _advanceEligible {
+    final paid = getPaidAmount();
+    final total = getTotalOutstanding();
+    if (paid <= 0 || paid <= total) return false;
+    // credit/zero customer: whole amount is advance, nothing allocated
+    if (total <= 0) return getAllocatedAmount() == 0;
+    return _allInvoicesFullyAllocated();
+  }
+
+  bool get _advanceOn => keepAsAdvance && _advanceEligible;
+
+  double _advanceBalance() =>
+      roundedDouble(getPaidAmount() - getAllocatedAmount());
+
+  // card hidden -> switch off
+  void _syncAdvance() {
+    if (!_advanceEligible) keepAsAdvance = false;
+  }
+
+  // paying more than total -> allocate every open line in full
+  void _autoAllocateIfOverpaying() {
+       final paid = getPaidAmount();
+    final total = getTotalOutstanding();
+    if (paid > 0 && total > 0 && paid > total) {
+      for (int i = 0; i < invoices.length && i < enteredValues.length; i++) {
+        enteredValues[i] = roundedString(
+            double.tryParse(invoices[i].balance.toString()) ?? 0.0);
+      }
+    }
+  }
+
   void updateBalanceAndAllocatedAmounts() {
-    setState(() {});
+    setState(() {
+      _syncAdvance(); // NEW
+    });
   }
 
   // -----------------------------------------------------------------------
@@ -267,10 +322,11 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
   required Color valueColor,
   bool bold = false,
   bool editable = false, // ADD THIS
+  bool enabled = true,   // NEW
   VoidCallback? onTap,
 }) {
   return InkWell(
-    onTap: onTap,
+    onTap: enabled ? onTap : null, // CHANGED
     child: Padding(
   padding: const EdgeInsets.symmetric(
     horizontal: 6,
@@ -323,7 +379,7 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
                     ),
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: enabled ? Colors.white : const Color(0xFFF1F1F1), // CHANGED
                       borderRadius: BorderRadius.circular(5),
                       border: Border.all(
                         color: const Color(0xFFD4D4D4),
@@ -338,7 +394,7 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
                         maxLines: 1,
                         style: TextStyle(
   fontSize: AppFontSizes.payTileValueEditable,
-  color: valueColor,
+  color: enabled ? valueColor : const Color(0xFF9CA3AF), // CHANGED
                           fontWeight: bold
                               ? FontWeight.w600
                               : FontWeight.w500,
@@ -397,15 +453,7 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
           ],
         ),
       ),
-      // -----------------------------------------------------------------
-      // STRUCTURE (unchanged from previous fix):
-      //   Column
-      //    ├── Expanded( SingleChildScrollView( summary card
-      //    │              + section title + invoice list ) )   <- scrolls
-      //    ├── Info banner + Collection Type / Bank / Cheque    <- fixed
-      //    └── bottomNavigationBar: Save / Skip                 <- fixed
-      // Only sizes/padding/spacing are tuned below — no structural change.
-      // -----------------------------------------------------------------
+   
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -479,13 +527,21 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
                                   ),
                                   _paymentDivider(),
                                   Expanded(
-                                    child: _paymentBox(
+                                                                       child: _paymentBox(
                                       icon: Icons.balance_outlined,
-                                      iconColor: const Color(0xFF3267D6),
-                                      iconBg: const Color(0xFFEAF0FF),
-                                      title: 'Balance Amount',
-                                      value: fmtComma(getBalanceAmount()),
-                                      valueColor: const Color(0xFF30368C),
+                                      iconColor: _advanceOn
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFF3267D6),
+                                      iconBg: _advanceOn
+                                          ? const Color(0xFFEAF8F1)
+                                          : const Color(0xFFEAF0FF),
+                                      title: _advanceOn ? 'Advance' : 'Balance Amount',
+                                      value: _advanceOn
+                                          ? fmtComma(_advanceBalance())
+                                          : fmtComma(getBalanceAmount()),
+                                      valueColor: _advanceOn
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFF30368C),
                                       bold: true,
                                     ),
                                   ),
@@ -522,16 +578,17 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
                                   ),
                                   _paymentDivider(),
                                   Expanded(
-                                    child:_paymentBox(
+                                                                     child:_paymentBox(
   icon: Icons.sync_alt,
   iconColor: const Color(0xFF6851C8),
   iconBg: const Color(0xFFF0ECFF),
   title: 'Round Off',
-  value: RoundOff.isEmpty
+  value: (_advanceOn || RoundOff.isEmpty)
       ? '0.000'
       : fmt(RoundOff),
   valueColor: const Color(0xFF222222),
   editable: true,
+  enabled: !_advanceOn, // NEW
   onTap: _openRoundOffDialog,
 ),
                                   ),
@@ -554,6 +611,8 @@ List<TextInputFormatter> positiveDecimalInputFormatters() {
                         ),
                       ),
                     ),
+
+                    if (_advanceEligible) _buildAdvanceCard(), // NEW
 
                     // -----------------------------------------------------
                     // Section title
@@ -658,10 +717,14 @@ style: TextStyle(
     width: double.infinity,
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(7),
       border: Border.all(
-        color: const Color(0xFFE8E8E8),
-        width: 0.7,
+        color: (invoice.narration ?? '').toLowerCase() == 'advance'
+            ? const Color(0xFF14B8A6)   // teal outline for advance row
+            : const Color(0xFFE8E8E8),
+        width: (invoice.narration ?? '').toLowerCase() == 'advance'
+            ? 1.2
+            : 0.7,
       ),
       boxShadow: [
         BoxShadow(
@@ -694,18 +757,41 @@ style: TextStyle(
               children: [
 
                 // DATE | INVOICE | TYPE
-                Text(
-                  "${DateHelper.displayDate(invoice.invoiceDate)}  |  "
-                  "${invoice.invoiceNo}  |  "
-                  "${formatInvoiceType(invoice.invoiceType)}",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-  fontSize: AppFontSizes.payRowHeader,
-  fontWeight: FontWeight.w500,
-  color: Color(0xFF202020),
-  height: 1.0,
-),
+                             // DATE | INVOICE | TYPE  (+ Advance tag)
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        "${DateHelper.displayDate(invoice.invoiceDate)}  |  "
+                        "${invoice.invoiceNo}  |  "
+                        "${formatInvoiceType(invoice.invoiceType)}",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: AppFontSizes.payRowHeader,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF202020),
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                    if ((invoice.narration ?? '').toLowerCase() == 'advance') ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD9F5EE),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'Advance',
+                          style: TextStyle(
+                              fontSize: 9, color: Color(0xFF0F766E)),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
 
                 const SizedBox(height: 6),
@@ -920,7 +1006,55 @@ style: TextStyle(
     color: const Color(0xFFE8E8E8),
   );
 }
-
+  Widget _buildAdvanceCard() {
+    final on = keepAsAdvance;
+    final accent = on ? const Color(0xFF16A34A) : const Color(0xFFF97316);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        decoration: BoxDecoration(
+          color: on ? const Color(0xFFEAF8F1) : const Color(0xFFFFF4EA),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: accent.withOpacity(0.5), width: 0.8),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Keep ${fmt(_advanceBalance())} as advance',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: on
+                          ? const Color(0xFF166534)
+                          : const Color(0xFF222222),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Saved on the customer, used against later invoices',
+                    style: TextStyle(fontSize: 10, color: accent),
+                  ),
+                ],
+              ),
+            ),
+            Switch(
+              value: on,
+              activeColor: const Color(0xFF16A34A),
+              onChanged: (v) => setState(() {
+                keepAsAdvance = v;
+                if (v) RoundOff = ''; // round off forced to 0
+              }),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   // -----------------------------------------------------------------------
   // Fixed Info banner + Collection Type / Bank / Cheque section.
   // Identical logic/state writes to before — only sizes/padding tuned.
@@ -960,36 +1094,49 @@ Widget _buildFixedInfoAndCollectionSection() {
                 const SizedBox(width: 6),
 
                 Expanded(
-                  child: Column(
+                                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Enter allocation amount for each invoice/return.',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                   fontSize: AppFontSizes.payInfoTitle,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF222222),
-                          height: 1.0,
-                        ),
-                      ),
-
-                      SizedBox(height: 2),
-
-                      Text(
-                        'Total allocated amount will be calculated automatically.',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                       fontSize: AppFontSizes.payInfoSub,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xFF777777),
-                          height: 1.0,
-                        ),
-                      ),
-                    ],
+                    children: _advanceOn
+                        ? [
+                            Text(
+                              '${fmtComma(getAllocatedAmount())} to invoices, '
+                              '${fmtComma(_advanceBalance())} kept as advance.',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: AppFontSizes.payInfoTitle,
+                                fontWeight: FontWeight.w400,
+                                color: Color(0xFF222222),
+                                height: 1.0,
+                              ),
+                            ),
+                          ]
+                        : const [
+                            Text(
+                              'Enter allocation amount for each invoice/return.',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppFontSizes.payInfoTitle,
+                                fontWeight: FontWeight.w400,
+                                color: Color(0xFF222222),
+                                height: 1.0,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Total allocated amount will be calculated automatically.',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppFontSizes.payInfoSub,
+                                fontWeight: FontWeight.w400,
+                                color: Color(0xFF777777),
+                                height: 1.0,
+                              ),
+                            ),
+                          ],
                   ),
                 ),
               ],
@@ -1279,10 +1426,15 @@ Expanded(
     final paidAmount = getPaidAmount();
     final roundOff = getRoundOff();
 
-    // Same rule the backend checks: allocation_amount - round_off == sum(amounts)
+    final advanceOn = _advanceOn; // NEW
+    // Normal: allocation_amount - round_off == sum(amounts)
+    // Advance on: all invoices are already fully allocated, rest is advance
     final canSave = !isSaving &&
         paidAmount > 0 &&
-        roundedDouble(paidAmount - roundOff) == roundedDouble(allocatedAmount);
+        (advanceOn
+            ? _advanceBalance() > 0
+            : roundedDouble(paidAmount - roundOff) ==
+                roundedDouble(allocatedAmount));
 
     return SafeArea(
       top: false,
@@ -1322,8 +1474,29 @@ Expanded(
                     letterSpacing: 0.2,
                   ),
                 ),
-                onPressed: canSave
+                           onPressed: canSave
                     ? () async {
+                        if (advanceOn) {
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: const Text('Keep as advance'),
+                              content: Text(
+                                  '${fmt(_advanceBalance())} will be kept as advance for $cuname.'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c, true),
+                                  child: const Text('OK'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok != true || !mounted) return;
+                        }
                         setState(() => isSaving = true);
                         try {
                           await postCollectionData();
@@ -1543,9 +1716,11 @@ Widget _amountColumn(
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(
                 decimal: true, signed: false),
-inputFormatters: positiveDecimalInputFormatters(),            onChanged: (value) {
+inputFormatters: positiveDecimalInputFormatters(),
+            onChanged: (value) {
               setState(() {
                 PaidAmt = value; // rounded on commit below
+                _syncAdvance(); // NEW
               });
             },
             decoration: const InputDecoration(hintText: "Paid Amount"),
@@ -1555,11 +1730,13 @@ inputFormatters: positiveDecimalInputFormatters(),            onChanged: (value)
               color: AppConfig.colorPrimary,
               textColor: Colors.white,
               child: const Text('OK'),
-            onPressed: () {
+                    onPressed: () {
   setState(() {
     final parsed = double.tryParse(_paidAmt.text) ?? 0.0;
     PaidAmt = roundedString(parsed < 0 ? 0.0 : parsed);
     _paidAmt.text = PaidAmt;
+    _autoAllocateIfOverpaying(); // NEW
+    _syncAdvance();              // NEW
   });
   Navigator.of(context).pop();
 },
@@ -1800,24 +1977,33 @@ void _showDialog(BuildContext context, int index, Invoice invoice) {
       return value.isEmpty ? 0.0 : roundedDouble(double.tryParse(value) ?? 0.0);
     }).toList();
 
+      final advanceOn = _advanceOn;
+
+    // advance mode: send only the lines actually allocated
+    final idx = <int>[
+      for (int i = 0; i < processedValues.length; i++)
+        if (!advanceOn || processedValues[i] != 0) i
+    ];
+    List<T> pick<T>(List<T> l) => idx.map((i) => l[i]).toList();
+
     final body = {
-      'allocation_amount': getPaidAmount(), // FIX: already rounded double
-      'round_off':
-          getRoundOff(), // FIX: was raw text before, now a rounded double
+      'allocation_amount': getPaidAmount(),
+      'round_off': advanceOn ? 0 : getRoundOff(), // CHANGED
+      'excess_as_advance': advanceOn ? 1 : 0,      // NEW
       'van_id': AppState().vanId,
       'store_id': AppState().storeId,
       'user_id': AppState().userId,
-      'goods_out_id': goodsTypes,
-      'amount': processedValues,
+      'goods_out_id': pick(goodsTypes),            // CHANGED
+      'amount': pick(processedValues),             // CHANGED
       'customer_id': id,
-      'invoice_type': invoiceTypes,
+      'invoice_type': pick(invoiceTypes),          // CHANGED
       'collection_type': dropdownvalue,
       'bank': _bankController.text,
       'cheque_no': _chequeController.text,
       'cheque_date': DateHelper.apiDate(selectedChequeDate),
-      'invoice_no': invoiceno,
-      'invoice_date': invoicedate,
-      'invoice_id': invoiceid,
+      'invoice_no': pick(invoiceno),               // CHANGED
+      'invoice_date': pick(invoicedate),           // CHANGED
+      'invoice_id': pick(invoiceid),               // CHANGED
     };
     log('Request Body: ${json.encode(body)}');
 

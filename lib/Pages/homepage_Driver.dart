@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mobizapp/Components/commonwidgets.dart';
 import 'package:mobizapp/Pages/loginpage.dart';
 import 'package:mobizapp/Pages/schedule_Driver.dart';
+import 'package:mobizapp/Utilities/app_access.dart';
 import 'package:mobizapp/Utilities/rest_ds.dart';
 import 'package:mobizapp/Utilities/sharepref.dart';
 import 'package:mobizapp/Utilities/auth_client.dart';
@@ -46,13 +47,13 @@ class _HomepageDriverState extends State<HomepageDriver> {
     }
   }
 
-  @override
-  void initState() {
-    _getUserDetails();
-    super.initState();
-    _fetchAppVersion();
-    fetchAppIcons();
-  }
+ @override
+void initState() {
+  _getUserDetails();
+  super.initState();
+  _fetchAppVersion();
+  AppAccess.refresh().then((_) { if (mounted) fetchAppIcons(); });  // NEW
+}
 
   Future<void> _fetchAppVersion() async {
     final packageInfo = await PackageInfo.fromPlatform();
@@ -62,9 +63,22 @@ class _HomepageDriverState extends State<HomepageDriver> {
   }
 
   Future<void> fetchAppIcons() async {
-    try {
-      final response = await http.get(Uri.parse(
-          '${RestDatasource().BASE_URL}/api/store_app_icons_driver?store_id=${AppState().storeId}'));
+
+  final access = AppAccess.current;
+  if (access != null) {
+    final list = access.screens['Driver'] ?? [];
+    setState(() {
+   
+      appIcons = list;
+      paginatedIcons = _paginateList(appIcons, 15);
+    });
+    return;
+  }
+
+  
+  try {
+    final response = await http.get(Uri.parse(
+        '${RestDatasource().BASE_URL}/api/store_app_icons_driver?store_id=${AppState().storeId}'));
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -544,9 +558,10 @@ class _HomepageDriverState extends State<HomepageDriver> {
 
   Widget _iconButtons({IconData? icon, required String title, String? image,  String? routeName}) {
     return GestureDetector(
-      onTap: () {
-        if (routeName != null){
-          switch (routeName){
+    onTap: () {
+  if (routeName != null){
+    if (!AppAccess.guard(context, routeName)) return;   // NEW
+    switch (routeName){
             case 'driver_customer_screen':
               Navigator.pushNamed(context, driver_customer_screen.routeName);
               break;
@@ -630,10 +645,11 @@ class _HomepageDriverState extends State<HomepageDriver> {
           ),
         ),
         InkWell(
-          onTap: () async {
-            SharedPref().clear();
-            await TokenStore.clear();
-            AppState().loginState = "";
+         onTap: () async {
+  SharedPref().clear();
+  await TokenStore.clear();
+  await AppAccess.setFromLogin(null);   // NEW
+  AppState().loginState = "";
             Navigator.of(context).pushNamedAndRemoveUntil(
                 LoginScreen.routeName, (Route<dynamic> route) => false);
           },

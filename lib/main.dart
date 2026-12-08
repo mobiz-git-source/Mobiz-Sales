@@ -9,6 +9,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mobizapp/InvoiceApproval/push_router.dart';
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Pages/Attendance.dart';
+import 'package:mobizapp/Pages/Cheque/PdcScreen.dart';
 import 'package:mobizapp/Pages/CustomerStock.dart';
 import 'package:mobizapp/Pages/CustomerVisit.dart';
 import 'package:mobizapp/Pages/DayClose.dart';
@@ -29,6 +30,7 @@ import 'package:mobizapp/Pages/newvanstockrequests.dart';
 import 'package:mobizapp/Pages/vanselectproduct.dart';
 import 'package:mobizapp/Pages/vanstockdata.dart';
 import 'package:mobizapp/Pages/vanstockrequest.dart';
+import 'package:mobizapp/Utilities/app_access.dart';
 import 'package:mobizapp/Utilities/app_info.dart';
 import 'package:mobizapp/Water.dart';
 import 'package:mobizapp/Pages/TestExpensePage.dart';
@@ -56,6 +58,7 @@ import 'Pages/Delivery_details_driver.dart';
 import 'Pages/Group_Print.dart';
 import 'Pages/All Due/OverdueCustomerPage.dart';
 import 'Pages/Notifications/notifications.dart';
+
 import 'Pages/Picking/AddPicking.dart';
 import 'Pages/Picking/pickingList.dart';
 import 'Pages/Production/ProductionOrder.dart';
@@ -233,7 +236,8 @@ Future<void> _appMain() async {
   }
   print("Code: ${AppState().minor}");
 
-  await TokenStore.load();
+await TokenStore.load();
+  await AppAccess.restore();
 
   AuthClient.onSessionExpired = () {
     navigatorKey.currentState?.pushNamedAndRemoveUntil(
@@ -438,6 +442,7 @@ class _MyAppState extends State<MyApp> {
                 QuotationHome.routeName: (context) => QuotationHome(),
             WarehouseStockTakeListPage.routeName: (context) =>
                 const WarehouseStockTakeListPage(), // NEW
+            PdcScreen.routeName: (context) => const PdcScreen(), // NEW
             // PickingAddPage.routeName: (context) => PickingAddPage(),
             // SaleInvoiceSearchPage.routeName: (context) => SaleInvoiceSearchPage(),
           }),

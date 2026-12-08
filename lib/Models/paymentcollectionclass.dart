@@ -340,6 +340,7 @@ class Invoice {
   final double amount;
   final double paid;
   final double balance;
+  final String? narration; // NEW
   final List<Collection> collection;
 
   Invoice({
@@ -352,6 +353,7 @@ class Invoice {
     required this.amount,
     required this.paid,
     required this.balance,
+    this.narration, // NEW
     required this.collection,
   });
 
@@ -366,6 +368,7 @@ class Invoice {
       amount: double.parse(json['amount'].toString()),
       paid: double.parse(json['paid'].toString()),
       balance: double.parse(json['balance'].toString()),
+      narration: json['narration']?.toString(), // NEW
       collection: List<Collection>.from(
         json['collection'].map((item) => Collection.fromJson(item)),
       ),

@@ -63,15 +63,14 @@ class _PickingAddPageState extends State<PickingAddPage> {
 
   String _unitLabel() => (_currentSuggestion?["unit_name"] ?? '').toString();
 
-  @override
-  void initState() {
-    super.initState();
-    qtyController.text = '1';
-    debugPrint('Picklist ID: ${widget.picklistId}');
-    debugPrint('Picklist Detail IDs: ${widget.picklistDetailIds}');
-      _fetchLocations();
-    _refreshSuggestions();
-  }
+ @override
+void initState() {
+  super.initState();
+  qtyController.text = '1';
+  debugPrint('Picklist ID: ${widget.picklistId}');
+  debugPrint('Picklist Detail IDs: ${widget.picklistDetailIds}');
+  _refreshSuggestions(); 
+}
 
   bool get _isCurrentPurchased => _isPurchased(_currentSuggestion) == true;
 double _num(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0;
@@ -123,67 +122,82 @@ int? _detailIdFor(dynamic productId) {
   }
   return null;
 }
-  // ---------- LOCATIONS ----------
-  Future<void> _fetchLocations() async {
-    if (!mounted) return;
-    setState(() {
-      isLocationLoading = true;
-      locationError = null;
-    });
+Future<void> _fetchLocations({bool silent = false}) async {
+  if (!mounted) return;
+  setState(() {
+    if (!silent) isLocationLoading = true;
+    locationError = null;
+  });
+  try {
+    final s = _currentSuggestion;
+    final url = Uri.parse('$_baseUrl/api/pick-locations').replace(
+      queryParameters: {
+        "store_id": '${AppState().storeId}',
+        if (s?['product_id'] != null) "product_id": '${s!['product_id']}',
+        if (s?['unit_id'] != null) "unit_id": '${s!['unit_id']}',
+      },
+    );
+    debugPrint('🔹 LOCATION URL: $url');
+
+    final response = await http.get(
+      url,
+      headers: {"Accept": "application/json"},
+    ).timeout(const Duration(seconds: 20));
+    debugPrint('🔹 LOCATION RESPONSE: ${response.statusCode} ${response.body}');
+
+    dynamic result;
     try {
-      final url = Uri.parse('$_baseUrl/api/pick-locations')
-          .replace(queryParameters: {"store_id": '${AppState().storeId}'});
-      debugPrint('🔹 LOCATION URL: $url');
+      result = jsonDecode(response.body);
+    } catch (_) {}
 
-      final response = await http.get(
-        url,
-        headers: {"Accept": "application/json"},
-      ).timeout(const Duration(seconds: 20));
-      debugPrint('🔹 LOCATION RESPONSE: ${response.statusCode} ${response.body}');
+    if (!mounted) return;
 
-      dynamic result;
-      try {
-        result = jsonDecode(response.body);
-      } catch (_) {}
-
-      if (!mounted) return;
-
-      if (response.statusCode == 200 && result is Map && result["data"] is List) {
-        final list = (result["data"] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
-        setState(() {
-          locations = list;
-          // keep selection if still valid, else auto-select when only one
-          final ids = list.map((e) => e["id"].toString()).toList();
-          if (selectedLocationId != null && !ids.contains(selectedLocationId)) {
-            selectedLocationId = null;
-          }
-          if (selectedLocationId == null && list.length == 1) {
-            selectedLocationId = list.first["id"].toString();
-          }
-        });
-      } else {
-        setState(() => locationError = 'Could not load locations');
-      }
-    } catch (e) {
-      debugPrint('🔹 LOCATION ERROR: $e');
-      if (mounted) setState(() => locationError = 'Could not load locations');
-    } finally {
-      if (mounted) setState(() => isLocationLoading = false);
+    if (response.statusCode == 200 && result is Map && result["data"] is List) {
+      final list = (result["data"] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      setState(() {
+        locations = list;
+        final ids = list.map((e) => e["id"].toString()).toList();
+        if (selectedLocationId != null && !ids.contains(selectedLocationId)) {
+          selectedLocationId = null;
+        }
+        if (selectedLocationId == null && list.length == 1) {
+          selectedLocationId = list.first["id"].toString();
+        }
+      });
+    } else {
+      setState(() => locationError = 'Could not load locations');
     }
+  } catch (e) {
+    debugPrint('🔹 LOCATION ERROR: $e');
+    if (mounted) setState(() => locationError = 'Could not load locations');
+  } finally {
+    if (mounted) setState(() => isLocationLoading = false);
   }
+}
+ // scanned card-ilum save-ilum pokunna pure name
+String _locationBase(Map<String, dynamic> l) =>
+    (l["name"] ?? l["location_name"] ?? l["location"] ?? '').toString();
 
-  String _locationName(Map<String, dynamic> l) =>
-      (l["name"] ?? l["location_name"] ?? l["location"] ?? '').toString();
 
-  String _selectedLocationName() {
-    for (final l in locations) {
-      if (l["id"].toString() == selectedLocationId) return _locationName(l);
-    }
-    return '';
+String _locationLabel(Map<String, dynamic> l) {
+  final name = _locationBase(l);
+  final qty = l["qty"];
+  if (qty != null && qty.toString().isNotEmpty) {
+    final unit = _unitLabel();
+    return '$name (In stock: ${_fmt(_num(qty))}${unit.isNotEmpty ? ' $unit' : ''})';
   }
+  return name;
+}
+
+String _selectedLocationName() {
+  for (final l in locations) {
+    if (l["id"].toString() == selectedLocationId) return _locationBase(l);
+  }
+  return '';
+}
 Future<void> _refreshSuggestions({bool keepPosition = false}) =>
     _fetchSuggestion(keepPosition: keepPosition);
   Future<void> _fetchSuggestion({bool keepPosition = false}) async {
@@ -226,21 +240,24 @@ Future<void> _refreshSuggestions({bool keepPosition = false}) =>
         suggestionMessage = result is Map ? result["message"]?.toString() : null;
       });
     }
-  } catch (e) {
+    } catch (e) {
     debugPrint('🔹 SUGGESTION ERROR: $e');
     if (mounted) setState(() { suggestions = []; suggestionIndex = 0; });
   } finally {
     if (mounted) setState(() => isSuggestionLoading = false);
   }
+  // suggestion ready aayi, ini ee product-inte stock kondu locations
+  if (mounted) _fetchLocations(silent: keepPosition);
 }
 
-  void _moveSuggestion(int step) {
-    if (suggestions.length < 2) return;
-    setState(() {
-      suggestionIndex = (suggestionIndex + step) % suggestions.length;
-      if (suggestionIndex < 0) suggestionIndex += suggestions.length;
-    });
-  }
+void _moveSuggestion(int step) {
+  if (suggestions.length < 2) return;
+  setState(() {
+    suggestionIndex = (suggestionIndex + step) % suggestions.length;
+    if (suggestionIndex < 0) suggestionIndex += suggestions.length;
+  });
+  _fetchLocations(silent: true); 
+}
 
   Widget _statHalf({
     required IconData icon,
@@ -480,12 +497,12 @@ if ((s["supply_type"] ?? '').toString().isNotEmpty) ...[
             decoration: _fieldDecoration(
               prefix: const Icon(Icons.home_work_outlined, color: _kNavy),
             ),
-            items: locations
-                .map((l) => DropdownMenuItem<String>(
-                      value: l["id"].toString(),
-                      child: Text(_locationName(l), overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
+        items: locations
+    .map((l) => DropdownMenuItem<String>(
+          value: l["id"].toString(),
+          child: Text(_locationLabel(l), overflow: TextOverflow.ellipsis),
+        ))
+    .toList(),
             onChanged: (v) => setState(() => selectedLocationId = v),
           ),
       ],
@@ -500,37 +517,54 @@ if ((s["supply_type"] ?? '').toString().isNotEmpty) ...[
     return true;
   }
 
- bool _addItem(Map<String, dynamic> data, {double? qty}) {
-  final enteredQty = qty ?? double.tryParse(qtyController.text.trim()) ?? 1.0;
+bool _addItem(Map<String, dynamic> data, {double? qty}) {
+  final s = _currentSuggestion;
+  final typedQty = qty ?? double.tryParse(qtyController.text.trim()) ?? 1.0;
+
+  // bigger unit scan cheythaal (CTN barcode, PCS line) -> line unit-il convert
+  final perScan = _num(data["per_scan"]);
+  final factor = perScan > 0 ? perScan : 1.0;
+  final enteredQty = typedQty * factor;
+
   if (!_scanAllowed(data, enteredQty)) return false;
 
   scannedItems.add({
     "product_id": data["product_id"] ?? "",
-    "unit_id": data["unit_id"] ?? data["unit"] ?? "",
+    // line-inte unit (suggestion) aanu priority
+    "unit_id": s?["unit_id"] ?? data["unit_id"] ?? data["unit"] ?? "",
     "product_name": data["product_name"] ?? "Unknown Product",
     "qty": enteredQty,
-    "unit_name": data["unit_name"] ?? "",
+    "unit_name": s?["unit_name"] ?? data["unit_name"] ?? "",
+    "scanned_unit_name": data["scanned_unit_name"] ?? "",
+    "per_scan": data["per_scan"],
     "batch": data["batch"] ?? "",
     "expiry": data["expire"] ?? data["expiry"] ?? "",
     "location_id": selectedLocationId,
     "location_name": _selectedLocationName(),
     "picklist_detail_id":
-        _currentSuggestion?["picklist_detail_id"] ?? data["picklist_detail_id"],
+        s?["picklist_detail_id"] ?? data["picklist_detail_id"],
   });
   return true;
 }
 
-  Future<void> _onBarcodeSubmit(String value) async {
-    final code = value.trim();
-    if (code.isEmpty) return;
-    if (!_requireLocation()) return;
+Future<void> _onBarcodeSubmit(String value) async {
+  final code = value.trim();
+  if (code.isEmpty) return;
+  if (!_requireLocation()) return;
 
-    try {
-      debugPrint("🔹 Scanned input: $code");
-      final url = Uri.parse("$_baseUrl/api/scan-qr-barcode")
-          .replace(queryParameters: {"scanData": code});
+  final s = _currentSuggestion;
 
-      final response = await http.get(url);
+  try {
+    debugPrint("🔹 Scanned input: $code");
+    final url = Uri.parse("$_baseUrl/api/scan-qr-barcode").replace(
+      queryParameters: {
+        "scanData": code,
+        "store_id": '${AppState().storeId}',
+        if (s?['unit_id'] != null) "unit_id": '${s!['unit_id']}',
+      },
+    );
+    final response = await http.get(url);
+   
       debugPrint("🔹 API Response: ${response.body}");
 
       if (response.statusCode == 200) {
@@ -560,10 +594,11 @@ _refreshSuggestions(keepPosition: true);
   Future<void> _openScanner() async {
     if (!_requireLocation()) return;
 
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const PickingScannerScreen()),
-    );
+final unitId = _currentSuggestion?['unit_id']?.toString();
+final result = await Navigator.push(
+  context,
+  MaterialPageRoute(builder: (_) => PickingScannerScreen(unitId: unitId)),
+);
     if (result == null) return;
 
     try {
@@ -898,12 +933,20 @@ final body = {
                           Expanded(child: Text("Expiry: ${item["expiry"]}", style: const TextStyle(fontSize: 13))),
                         ],
                       ),
-                      if ((item["location_name"] ?? '').toString().isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text("Location: ${item["location_name"]}",
-                              style: const TextStyle(fontSize: 12, color: Colors.black54)),
-                        ),
+                 if ((item["location_name"] ?? '').toString().isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text("Location: ${item["location_name"]}",
+            style: const TextStyle(fontSize: 12, color: Colors.black54)),
+      ),
+    if ((item["scanned_unit_name"] ?? '').toString().isNotEmpty &&
+        item["scanned_unit_name"] != item["unit_name"])
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          "Scanned: ${item["scanned_unit_name"]} barcode",
+          style: const TextStyle(fontSize: 12, color: Colors.grey),
+        ), ),
                     ],
                   ),
                 ),

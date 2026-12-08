@@ -29,6 +29,7 @@ import 'package:mobizapp/Pages/van_transfer.dart';
 import 'package:mobizapp/Pages/vanstockdata.dart';
 import 'package:mobizapp/Pages/vanstockrequest.dart';
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
+import 'package:mobizapp/Utilities/app_access.dart';
 import 'package:mobizapp/Utilities/cpcl_helper.dart';
 import 'package:mobizapp/Utilities/rest_ds.dart';
 import 'package:mobizapp/Utilities/server_logout.dart';
@@ -144,16 +145,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     PushRouter.approvalsChanged.addListener(_onApprovalsChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _getUserDetails();
-      fetchStoreDetail();
-      _fetchAppVersion();
-      fetchDashboardData();
-      fetchAppIcons();
-    _loadApprovalSummary();
-      _loadUnreadCount();
-      PushRouter.consumePending();
-    });
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+  _getUserDetails();
+  fetchStoreDetail();
+  _fetchAppVersion();
+  fetchDashboardData();
+  await AppAccess.refresh();   // NEW
+  fetchAppIcons();
+  _loadApprovalSummary();
+  _loadUnreadCount();
+  PushRouter.consumePending();
+});
     print("Validate qty${AppState().validate_qtySales}");
     print("Validate salesoo${AppState().validate_qtySO}");
     _restoreTaxName();
@@ -172,10 +174,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-  if (state == AppLifecycleState.resumed) {
-      _loadApprovalSummary();
-      _loadUnreadCount();
-    }
+ if (state == AppLifecycleState.resumed) {
+  AppAccess.refresh().then((_) {          // NEW
+    if (mounted) fetchAppIcons();
+  });
+  _loadApprovalSummary();
+  _loadUnreadCount();
+}
   }
   Future<void> _restoreTaxName() async {
     if ((AppState().taxName ?? '').trim().isNotEmpty) return;
@@ -304,9 +309,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> fetchAppIcons() async {
-    final response = await http.get(Uri.parse(
-        '${RestDatasource().BASE_URL}/api/store_app_icons?store_id=${AppState().storeId}'));
+ Future<void> fetchAppIcons() async {
+ 
+  final access = AppAccess.current;
+  if (access != null) {
+    setState(() {
+      appIcons = (access.screens['Home'] ?? [])
+          .map<dynamic>((p) => {
+                'icon': [
+                  {
+                    'icon': p['icon'],
+                    'name': p['name'],
+                    'url': p['url'],
+                  }
+                ]
+              })
+          .toList();
+      appIcons.removeWhere((e) =>
+          e is Map &&
+          e['icon'][0]['url'] == 'WarehouseStockTake');
+      _applyApprovalIcon();
+    });
+    return;
+  }
+
+  
+  final response = await http.get(Uri.parse(
+      '${RestDatasource().BASE_URL}/api/store_app_icons?store_id=${AppState().storeId}'));
 
     if (response.statusCode == 200) {
       print(response.request);
@@ -383,8 +412,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         (e['icon'] as List).isNotEmpty &&
         e['icon'][0]['url'] == 'InvoiceApprovals');
 
-    if (_isApprover) {
-      appIcons.add({
+  final showApproval = _isApprover ||
+    (AppAccess.current != null && AppAccess.can('invoice_approvals'));
+if (showApproval) {
+  appIcons.add({
         'icon': [
           {
             'icon': 'fact_check',
@@ -1062,9 +1093,14 @@ InkWell(
     }
 
     return GestureDetector(
-      onTap: () {
-        if (routeName != null) {
-          switch (routeName) {
+  onTap: () {
+  if (routeName != null) {
+ 
+    if (routeName != 'InvoiceApprovals' &&
+        !AppAccess.guard(context, routeName)) {
+      return;
+    }
+    switch (routeName) {
             case 'Expensespage':
               navigateAndRefresh(Expensespage.routeName);
               break;
@@ -1291,10 +1327,11 @@ InkWell(
         ),
         InkWell(
           onTap: () async {
-            await serverLogout(); 
-            SharedPref().clear();
-            await TokenStore.clear();
-            AppState().loginState = "";
+          await serverLogout(); 
+SharedPref().clear();
+await TokenStore.clear();
+await AppAccess.setFromLogin(null);   // NEW
+AppState().loginState = "";
             Navigator.of(context).pushNamedAndRemoveUntil(
                 LoginScreen.routeName, (Route<dynamic> route) => false);
           },
