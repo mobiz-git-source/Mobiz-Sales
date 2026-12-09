@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:lottie/lottie.dart';
 import 'package:mobizapp/InvoiceApproval/approval_list_screen.dart';
 import 'package:mobizapp/InvoiceApproval/push_router.dart';
 import 'package:mobizapp/Models/appstate.dart';
 import 'package:mobizapp/Models/management_dashboard.dart';
 import 'package:mobizapp/Pages/Cheque/PdcScreen.dart';
+import 'package:mobizapp/Pages/Management/collections_screen.dart';
 import 'package:mobizapp/Pages/Management/mgmt_widgets.dart';
+import 'package:mobizapp/Pages/Management/receivables_screen.dart';
 
 
 import 'package:mobizapp/Pages/Notifications/notifications.dart';
@@ -21,15 +22,11 @@ import 'package:mobizapp/Utilities/server_logout.dart';
 import 'package:mobizapp/confg/mgmt_theme.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import 'Components/commonwidgets.dart';
-import 'Pages/All Due/OverdueCustomerPage.dart';
 import 'Pages/loginpage.dart';
-import 'Pages/receiptscreen.dart';
 import 'Utilities/auth_client.dart';
 import 'Utilities/sharepref.dart';
-import 'confg/appconfig.dart';
-import 'confg/sizeconfig.dart';
 
 class DashboardScreen extends StatefulWidget {
   static const routeName = "/dashboard";
@@ -60,6 +57,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   String? _error;
   int _reqId = 0;
   Timer? _staleTimer;
+  Timer? _autoTimer; // refreshes every 5 minutes while the app is open
+  bool _inForeground = true;
 
   int _salesTab = 0; // 0 sales · 1 collection · 2 orders
   int notificationCount = 0;
@@ -73,8 +72,15 @@ class _DashboardScreenState extends State<DashboardScreen>
     _scroll.addListener(() {
       _collapsed.value = _scroll.hasClients && _scroll.offset > _collapseAt;
     });
+    MPrivacy.load();
     _load();
     _fetchAppVersion();
+    _autoTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      // only while the app is on screen and the dashboard is the top page
+      if (_inForeground && mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        _load(silent: true);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadUnreadCount();
       PushRouter.consumePending();
@@ -86,6 +92,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     WidgetsBinding.instance.removeObserver(this);
     PushRouter.approvalsChanged.removeListener(_onApprovalsChanged);
     _staleTimer?.cancel();
+    _autoTimer?.cancel();
     _scroll.dispose();
     _collapsed.dispose();
     super.dispose();
@@ -93,6 +100,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _inForeground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
       AppAccess.refresh().then((_) {
         if (mounted) _load(silent: true);
@@ -178,8 +186,62 @@ class _DashboardScreenState extends State<DashboardScreen>
       return;
     }
     if (key == _period) return;
+    HapticFeedback.selectionClick();
     setState(() => _period = key);
     _load();
+  }
+
+  // ───────────────────────── navigation to the detail screens ─────────────────────────
+
+  void _openCollections() => Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => CollectionsScreen(period: _period, from: _from, to: _to)));
+
+  void _openReceivables({String filter = 'all'}) => Navigator.push(context,
+      MaterialPageRoute(builder: (_) => ReceivablesScreen(filter: filter)));
+
+  void _openCustomer(int id, String name) {
+    if (id > 0) {
+      showCustomerDues(context, id, name: name);
+    } else {
+      _openReceivables();
+    }
+  }
+
+  /// Share the period's headline figures (WhatsApp or any app that takes text).
+  Future<void> _shareSummary() async {
+    final d = _data;
+    if (d == null) return;
+    final dec = d.currencyDecimals;
+    final cur = AppState().currencyCode;
+    // the summary is for people the manager chooses to send it to: never masked
+    String m(num v) => NumberFormatCache.money(v, dec);
+    final sales = d.kpis?.tile('sales');
+    final r = d.kpis?.tile('receivables');
+    final lines = <String>[
+      '*${d.period.label}* (${d.period.from}${d.period.to != d.period.from ? ' to ${d.period.to}' : ''})',
+      if (sales != null)
+        'Net sales: $cur ${m(sales.value)}${sales.change == null ? '' : ' (${MF.pct(sales.change)} vs ${d.period.vs})'}',
+      if (d.collections != null)
+        'Collected: $cur ${m(d.collections!.total)} from ${d.collections!.count} receipts',
+      if (r != null) 'Receivable: $cur ${m(r.value)}, overdue $cur ${m(r.barValue ?? 0)}',
+      if (_pdc?.tab('all') != null) 'Cheques in hand: $cur ${m(_pdc!.tab('all')!.amount)}',
+      if ((d.salesmen?.sales ?? const []).isNotEmpty)
+        'Top salesman: ${d.salesmen!.sales.first.name} ($cur ${m(d.salesmen!.sales.first.value)})',
+    ];
+    final text = lines.join('\n');
+    try {
+      final ok = await launchUrl(
+          Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}'),
+          mode: LaunchMode.externalApplication);
+      if (ok) return;
+    } catch (_) {}
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Summary copied. Paste it in any app.')));
+    }
   }
 
   Future<void> _pickRange() async {
@@ -218,7 +280,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         });
         break;
       case 'dues':
-        Navigator.pushNamed(context, OverdueCustomerPage.routeName);
+        _openReceivables(filter: 'overdue');
         break;
     }
   }
@@ -227,6 +289,14 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   @override
   Widget build(BuildContext context) {
+    // rebuild everything when "Hide amounts" is switched
+    return ValueListenableBuilder<bool>(
+      valueListenable: MPrivacy.hidden,
+      builder: (_, __, ___) => _page(context),
+    );
+  }
+
+  Widget _page(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
@@ -289,6 +359,7 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _header() {
+    final pad = MD.sidePad(context, min: 20);
     final d = _data;
     final sales = d?.kpis?.tile('sales');
     final dec = d?.currencyDecimals ?? 2;
@@ -308,7 +379,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: EdgeInsets.symmetric(horizontal: pad),
             child: Row(
               children: [
                 GestureDetector(
@@ -350,6 +421,17 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ],
                   ),
                 ),
+                MgmtBarButton(
+                  icon: MPrivacy.hidden.value
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  tooltip: MPrivacy.hidden.value ? 'Show amounts' : 'Hide amounts',
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    MPrivacy.toggle();
+                  },
+                ),
+                const SizedBox(width: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(22),
                   onTap: () =>
@@ -388,10 +470,10 @@ class _DashboardScreenState extends State<DashboardScreen>
             ),
           ),
           const SizedBox(height: 18),
-          _periodChips(),
+          _periodChips(pad),
           const SizedBox(height: 20),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: EdgeInsets.symmetric(horizontal: pad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -447,7 +529,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _periodChips() {
+  Widget _periodChips(double pad) {
     const items = [
       ['today', 'Today'],
       ['week', 'Week'],
@@ -465,7 +547,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(horizontal: pad),
       child: Row(
         children: [
           for (final it in items)
@@ -569,8 +651,10 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Widget _sheet() {
     final d = _data;
-    final minH =
-        MediaQuery.of(context).size.height - 240; // keep the sheet full-height
+    final minH = (MediaQuery.of(context).size.height - 240)
+        .clamp(0.0, double.infinity)
+        .toDouble(); // keep the sheet full-height
+    final pad = MD.sidePad(context);
 
     Widget body;
     if (d == null) {
@@ -611,7 +695,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(MR.sheetTop)),
       ),
       padding: EdgeInsets.fromLTRB(
-          16, 16, 16, 28 + MediaQuery.of(context).padding.bottom + 28),
+          pad, 16, pad, 28 + MediaQuery.of(context).padding.bottom + 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -661,12 +745,15 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   // ───────────────────────── small builders ─────────────────────────
 
-  Widget _card({required Widget child, EdgeInsets? padding}) => Material(
-        color: MC.card,
-        borderRadius: BorderRadius.circular(MR.card),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-            padding: padding ?? const EdgeInsets.all(16), child: child),
+  Widget _card({required Widget child, EdgeInsets? padding}) => DecoratedBox(
+        decoration: MD.card(),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(MR.card),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+              padding: padding ?? const EdgeInsets.all(16), child: child),
+        ),
       );
 
   Widget _sectionHeader(String title, {String? trailing, VoidCallback? onLink, String? link}) {
@@ -762,7 +849,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       cells.add(_cell(
         label: 'Collected',
         value: MF.money(c.total, decimals: dec),
-        onTap: () => Navigator.pushNamed(context, ReceiptScreen.receiptScreen),
+        onTap: _openCollections,
         bottom: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -786,8 +873,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       cells.add(_cell(
         label: r.label.isEmpty ? 'Receivable' : r.label,
         value: MF.money(r.value, decimals: dec),
-        onTap: () =>
-            Navigator.pushNamed(context, OverdueCustomerPage.routeName),
+        onTap: _openReceivables,
         bottom: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -795,7 +881,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 fraction: (r.barPct ?? 0) / 100, color: MC.rose, height: 5),
             const SizedBox(height: 8),
             Text(
-                '${MF.money(r.barValue ?? 0, decimals: (r.barValue ?? 0) < 100 ? dec : 0)} overdue',
+                '${MF.whole(r.barValue ?? 0)} overdue',
                 style: MT.label.copyWith(color: MC.rose, fontSize: 12)),
             if (r.sub.isNotEmpty) ...[
               const SizedBox(height: 2),
@@ -1067,8 +1153,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       children: [
         _sectionHeader('Receivable by age',
             link: 'All dues',
-            onLink: () =>
-                Navigator.pushNamed(context, OverdueCustomerPage.routeName)),
+            onLink: _openReceivables),
         _card(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1105,7 +1190,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                 const Divider(height: 1, color: MC.hairline),
                 for (var i = 0; i < a.topOverdue.length && i < 5; i++) ...[
                   if (i > 0) const Divider(height: 1, color: MC.hairline),
-                  Padding(
+                  InkWell(
+                    onTap: () => _openCustomer(a.topOverdue[i].id, a.topOverdue[i].name),
+                    child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     child: Row(
                       children: [
@@ -1127,8 +1214,11 @@ class _DashboardScreenState extends State<DashboardScreen>
                         Text(MF.whole(a.topOverdue[i].value),
                             style: MT.body.copyWith(
                                 color: MC.rose, fontWeight: FontWeight.w600)),
+                        const Icon(Icons.chevron_right_rounded,
+                            size: 18, color: MC.muted),
                       ],
                     ),
+                  ),
                   ),
                 ],
               ],
@@ -1153,7 +1243,9 @@ class _DashboardScreenState extends State<DashboardScreen>
             children: [
               for (var i = 0; i < rows.length && i < 10; i++) ...[
                 if (i > 0) const Divider(height: 1, color: MC.hairline),
-                Padding(
+                InkWell(
+                  onTap: () => _openCustomer(rows[i].id, rows[i].name),
+                  child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   child: Row(
                     children: [
@@ -1188,6 +1280,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ],
                   ),
                 ),
+                ),
               ],
             ],
           ),
@@ -1199,138 +1292,137 @@ class _DashboardScreenState extends State<DashboardScreen>
   // ───────────────────────── drawer / logout (unchanged) ─────────────────────────
 
   Widget _drawer() {
-    return SizedBox(
-      width: SizeConfig.blockSizeHorizontal * 55,
-      child: Drawer(
-        child: Padding(
-          padding: const EdgeInsets.only(left: 10.0),
-          child: Column(
-            children: [
-              CommonWidgets.verticalSpace(8),
-              CircleAvatar(
-                  radius: 70.0,
-                  backgroundColor: Colors.transparent,
-                  child: Lottie.asset(
-                      'Assets/Images/Animation - 1722081243637.json',
-                      fit: BoxFit.cover,
-                      width: 70)),
-              ListTile(
-                leading: const Icon(Icons.drive_file_rename_outline),
-                title: const Text('Edit Profile'),
-                onTap: () {
-                  print(AppState().routeId);
-                  print(AppState().vanId);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.call),
-                title: const Text('Contact Us'),
-                onTap: () {},
-              ),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: const Text('Log Out'),
-                onTap: () {
-                  conformation(context);
-                },
-              ),
-              const Divider(),
-              Text('v$_appVersion'),
-            ],
+    final name = (AppState().name ?? '').trim();
+    final email = (AppState().email ?? '').trim();
+    final w = MediaQuery.of(context).size.width;
+    return Drawer(
+      width: w < 420 ? w * 0.82 : 340,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(MR.sheetTop))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(
+                20, MediaQuery.of(context).padding.top + 24, 20, 22),
+            decoration: const BoxDecoration(
+              color: MC.ink,
+              borderRadius: BorderRadius.only(topRight: Radius.circular(MR.sheetTop)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [Color(0xFF7C73FF), MC.indigo]),
+                  ),
+                  child: Text(name.isEmpty ? '?' : MF.initials(name),
+                      style: MT.title.copyWith(color: Colors.white, fontSize: 20)),
+                ),
+                const SizedBox(height: 14),
+                Text(name.isEmpty ? 'Management' : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MT.title.copyWith(color: Colors.white)),
+                if (email.isNotEmpty)
+                  Text(email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: MT.onDark.copyWith(fontSize: 12.5)),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(height: 8),
+          _drawerItem(Icons.receipt_long_outlined, 'Collections', () {
+            Navigator.pop(context);
+            _openCollections();
+          }),
+          _drawerItem(Icons.account_balance_wallet_outlined, 'Receivables', () {
+            Navigator.pop(context);
+            _openReceivables();
+          }),
+          _drawerItem(Icons.payments_outlined, 'Cheques (PDC)', () {
+            Navigator.pop(context);
+            Navigator.pushNamed(context, PdcScreen.routeName);
+          }),
+          _drawerItem(Icons.fact_check_outlined, 'Invoice approvals', () {
+            Navigator.pop(context);
+            Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const ApprovalListScreen()))
+                .then((_) => _load(silent: true));
+          }),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+            child: Divider(color: MC.hairline),
+          ),
+          _drawerItem(Icons.ios_share_rounded, 'Share summary', () {
+            Navigator.pop(context);
+            _shareSummary();
+          }),
+          SwitchListTile(
+            secondary: const Icon(Icons.visibility_off_outlined, color: MC.text),
+            title: Text('Hide amounts', style: MT.body),
+            value: MPrivacy.hidden.value,
+            activeColor: MC.indigo,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            onChanged: (_) => MPrivacy.toggle(),
+          ),
+          const Spacer(),
+          _drawerItem(Icons.logout_rounded, 'Log out', () => conformation(context),
+              color: MC.rose),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+                20, 4, 20, 16 + MediaQuery.of(context).padding.bottom),
+            child: Text('Version $_appVersion', style: MT.label),
+          ),
+        ],
       ),
     );
   }
 
-  conformation(BuildContext context) {
-    Widget confirmButtons = Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        InkWell(
-          onTap: () {
-            Navigator.of(context).pop();
-          },
-          child: Container(
-            width: SizeConfig.safeBlockHorizontal! * 30,
-            height: SizeConfig.safeBlockVertical! * 5,
-            decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.circular(25.0)),
-                color: AppConfig.colorSuccess),
-            child: Center(
-              child: Text(
-                'CANCEL',
-                style: TextStyle(
-                    fontFamily: 'helvetica',
-                    letterSpacing: 1,
-                    fontSize: AppConfig.captionSize,
-                    color: AppConfig.backButtonColor),
-              ),
-            ),
-          ),
-        ),
-        InkWell(
-          onTap: () async {
-            await serverLogout();
-            SharedPref().clear();
-            await TokenStore.clear();
-            await AppAccess.setFromLogin(null); // NEW
-            AppState().loginState = "";
-            Navigator.of(context).pushNamedAndRemoveUntil(
-                LoginScreen.routeName, (Route<dynamic> route) => false);
-          },
-          child: Container(
-            width: SizeConfig.safeBlockHorizontal! * 30,
-            height: SizeConfig.safeBlockVertical! * 5,
-            decoration: const BoxDecoration(
-                borderRadius: BorderRadius.all(Radius.circular(25.0)),
-                color: AppConfig.colorPrimary),
-            child: Center(
-              child: Text(
-                'LOG OUT',
-                style: TextStyle(
-                    fontFamily: 'helvetica',
-                    letterSpacing: 1,
-                    fontSize: AppConfig.captionSize,
-                    color: AppConfig.backgroundColor),
-              ),
-            ),
-          ),
-        ),
-      ],
+  Widget _drawerItem(IconData icon, String label, VoidCallback onTap,
+      {Color color = MC.text}) {
+    return ListTile(
+      leading: Icon(icon, color: color),
+      title: Text(label, style: MT.body.copyWith(color: color)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      onTap: onTap,
     );
-    Dialog alert = Dialog(
-      child: Padding(
-        padding: const EdgeInsets.all(15.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CommonWidgets.verticalSpace(2),
-            Text(
-              "Confirm",
-              style: TextStyle(
-                  fontSize: AppConfig.headLineSize, fontFamily: 'helvetica'),
-            ),
-            CommonWidgets.verticalSpace(2),
-            Text(
-              "Are you sure you want to Logout?",
-              style: TextStyle(fontSize: AppConfig.captionSize * 1.2),
-              textAlign: TextAlign.center,
-            ),
-            CommonWidgets.verticalSpace(2),
-            confirmButtons,
-            CommonWidgets.verticalSpace(2),
-          ],
-        ),
+  }
+
+  Future<void> conformation(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need to sign in again to use the app.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: MC.rose),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Log out'),
+          ),
+        ],
       ),
     );
-
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return alert;
-      },
-    );
+    if (ok != true) return;
+    await serverLogout();
+    await SharedPref().clear();
+    await TokenStore.clear();
+    await AppAccess.setFromLogin(null);
+    AppState().loginState = "";
+    if (!mounted) return;
+    Navigator.of(context).pushNamedAndRemoveUntil(
+        LoginScreen.routeName, (Route<dynamic> route) => false);
   }
 }
 

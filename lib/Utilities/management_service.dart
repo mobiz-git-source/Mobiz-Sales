@@ -95,4 +95,52 @@ class ManagementService {
     };
     return PdcPage.fromJson(await _get('management/pdc', query));
   }
+
+  /// Receipts of the period (the Collected tile).
+  /// kind: all | cash | cheque | bank. userId 0 = everybody.
+  static Future<CollectionsPage> collections({
+    String period = 'today',
+    String? from,
+    String? to,
+    String kind = 'all',
+    int userId = 0,
+    String q = '',
+    int page = 1,
+    int per = 30,
+  }) async {
+    final query = <String, String>{
+      'period': period,
+      if (period == 'custom' && from != null && to != null) 'from': from,
+      if (period == 'custom' && from != null && to != null) 'to': to,
+      'kind': kind,
+      if (userId > 0) 'user_id': '$userId',
+      if (q.trim().isNotEmpty) 'q': q.trim(),
+      'page': '$page',
+      'per': '$per',
+    };
+    return CollectionsPage.fromJson(await _get('management/collections', query));
+  }
+
+  /// Customers who owe (the Receivable tile).
+  /// filter: all | overdue | over_limit | credit. sort: balance | overdue | days | name.
+  static Future<ReceivablesPage> receivables({
+    String filter = 'all',
+    String sort = 'balance',
+    String q = '',
+    int page = 1,
+    int per = 30,
+  }) async {
+    final query = <String, String>{
+      'filter': filter,
+      'sort': sort,
+      if (q.trim().isNotEmpty) 'q': q.trim(),
+      'page': '$page',
+      'per': '$per',
+    };
+    return ReceivablesPage.fromJson(await _get('management/receivables', query));
+  }
+
+  /// One customer's open items.
+  static Future<CustomerDues> customerDues(int customerId) async =>
+      CustomerDues.fromJson(await _get('management/receivables/$customerId', const {}));
 }

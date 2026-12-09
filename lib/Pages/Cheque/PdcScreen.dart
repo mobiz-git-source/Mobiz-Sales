@@ -455,7 +455,7 @@ class _PdcScreenState extends State<PdcScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: sel ? MC.ink : Colors.white,
+                color: sel ? MC.ink : MC.surface,
                 borderRadius: BorderRadius.circular(MR.chip),
               ),
               child: Text.rich(
@@ -484,7 +484,7 @@ class _PdcScreenState extends State<PdcScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: MC.surface,
           borderRadius: BorderRadius.circular(MR.chip),
         ),
         child: Row(
@@ -566,10 +566,7 @@ class _PdcScreenState extends State<PdcScreen> {
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: MC.card,
-                borderRadius: BorderRadius.circular(MR.card),
-              ),
+              decoration: MD.card(),
               child: Column(
                 children: [
                   for (var i = 0; i < g.rows.length; i++) ...[

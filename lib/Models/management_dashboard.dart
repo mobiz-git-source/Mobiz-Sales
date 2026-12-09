@@ -268,9 +268,10 @@ class OverdueCustomer {
   final String name;
   final int days;
   final double value;
-  const OverdueCustomer(this.name, this.days, this.value);
+  final int id; // customer id (0 if the server didn't send it)
+  const OverdueCustomer(this.name, this.days, this.value, [this.id = 0]);
   factory OverdueCustomer.fromJson(Map<String, dynamic> j) =>
-      OverdueCustomer(_s(j['name']), _i(j['days']), _d(j['value']));
+      OverdueCustomer(_s(j['name']), _i(j['days']), _d(j['value']), _i(j['id']));
 }
 
 class AgingPart {
@@ -300,7 +301,9 @@ class CustomerRow {
   final String name;
   final double value, share, balance;
   final double? prev;
-  const CustomerRow(this.name, this.value, this.share, this.balance, this.prev);
+  final int id; // customer id (0 if the server didn't send it)
+  const CustomerRow(this.name, this.value, this.share, this.balance, this.prev,
+      [this.id = 0]);
 
   double? get change => pctChange(value, prev);
 
@@ -310,6 +313,7 @@ class CustomerRow {
         _d(j['share']),
         _d(j['balance']),
         _dn(j['prev']),
+        _i(j['id']),
       );
 }
 
@@ -479,6 +483,275 @@ class PdcPage {
       per: j['per'] == null ? 30 : _i(j['per']),
       currencyDecimals:
           j['currency_decimals'] == null ? 2 : _i(j['currency_decimals']),
+    );
+  }
+}
+// ───────────────────────── Collections screen (GET management/collections) ─────────────────────────
+
+class KindTotal {
+  final String key, label;
+  final double value;
+  final int count;
+  const KindTotal(this.key, this.label, this.value, this.count);
+  factory KindTotal.fromJson(Map<String, dynamic> j) =>
+      KindTotal(_s(j['key']), _s(j['label']), _d(j['value']), _i(j['count']));
+}
+
+class UserTotal {
+  final int id;
+  final String name;
+  final double value;
+  final int count;
+  const UserTotal(this.id, this.name, this.value, this.count);
+  factory UserTotal.fromJson(Map<String, dynamic> j) =>
+      UserTotal(_i(j['id']), _s(j['name']), _d(j['value']), _i(j['count']));
+}
+
+class ReceiptRow {
+  final String id, source, receiptNo, date, customer, type, kind, user;
+  final String? time, chequeNo, chequeDate, bank;
+  final double amount;
+
+  const ReceiptRow({
+    required this.id,
+    required this.source,
+    required this.receiptNo,
+    required this.date,
+    required this.time,
+    required this.customer,
+    required this.type,
+    required this.kind,
+    required this.amount,
+    required this.user,
+    required this.chequeNo,
+    required this.chequeDate,
+    required this.bank,
+  });
+
+  factory ReceiptRow.fromJson(Map<String, dynamic> j) => ReceiptRow(
+        id: _s(j['id']),
+        source: _s(j['source']),
+        receiptNo: _s(j['receipt_no']),
+        date: _s(j['date']),
+        time: j['time']?.toString(),
+        customer: _s(j['customer'], '-'),
+        type: _s(j['type']),
+        kind: _s(j['kind'], 'cash'),
+        amount: _d(j['amount']),
+        user: _s(j['user']),
+        chequeNo: j['cheque_no']?.toString(),
+        chequeDate: j['cheque_date']?.toString(),
+        bank: j['bank']?.toString(),
+      );
+}
+
+class CollectionsPage {
+  final PeriodInfo? period;
+  final int currencyDecimals, count, page, per, filteredCount;
+  final double total, prev, filteredTotal;
+  final List<KindTotal> byKind;
+  final List<UserTotal> byUser;
+  final List<ReceiptRow> rows;
+
+  const CollectionsPage({
+    required this.period,
+    required this.currencyDecimals,
+    required this.total,
+    required this.prev,
+    required this.count,
+    required this.byKind,
+    required this.byUser,
+    required this.filteredTotal,
+    required this.filteredCount,
+    required this.rows,
+    required this.page,
+    required this.per,
+  });
+
+  double? get change => pctChange(total, prev);
+
+  factory CollectionsPage.fromJson(Map<String, dynamic> j) {
+    final p = _map(j['period']);
+    final f = _map(j['filtered']) ?? const {};
+    return CollectionsPage(
+      period: p == null ? null : PeriodInfo.fromJson(p),
+      currencyDecimals:
+          j['currency_decimals'] == null ? 2 : _i(j['currency_decimals']),
+      total: _d(j['total']),
+      prev: _d(j['prev']),
+      count: _i(j['count']),
+      byKind: _list(j['by_kind'], KindTotal.fromJson),
+      byUser: _list(j['by_user'], UserTotal.fromJson),
+      filteredTotal: _d(f['total']),
+      filteredCount: _i(f['count']),
+      rows: _list(j['rows'], ReceiptRow.fromJson),
+      page: j['page'] == null ? 1 : _i(j['page']),
+      per: j['per'] == null ? 30 : _i(j['per']),
+    );
+  }
+}
+
+// ───────────────────────── Receivables screen (GET management/receivables) ─────────────────────────
+
+class ReceivablesSummary {
+  final double owed, credits, overdue;
+  final int customers, overdueCustomers, overLimit;
+  const ReceivablesSummary(this.owed, this.credits, this.overdue,
+      this.customers, this.overdueCustomers, this.overLimit);
+  factory ReceivablesSummary.fromJson(Map<String, dynamic> j) =>
+      ReceivablesSummary(_d(j['owed']), _d(j['credits']), _d(j['overdue']),
+          _i(j['customers']), _i(j['overdue_customers']), _i(j['over_limit']));
+}
+
+class ReceivableRow {
+  final int id, days, openCount, creditDays;
+  final String name, code;
+  final String? phone, whatsapp;
+  final double balance, overdue, creditLimit;
+
+  const ReceivableRow({
+    required this.id,
+    required this.name,
+    required this.code,
+    required this.balance,
+    required this.overdue,
+    required this.days,
+    required this.openCount,
+    required this.creditLimit,
+    required this.creditDays,
+    required this.phone,
+    required this.whatsapp,
+  });
+
+  bool get overLimit => creditLimit > 0 && balance > creditLimit;
+
+  factory ReceivableRow.fromJson(Map<String, dynamic> j) => ReceivableRow(
+        id: _i(j['id']),
+        name: _s(j['name']),
+        code: _s(j['code']),
+        balance: _d(j['balance']),
+        overdue: _d(j['overdue']),
+        days: _i(j['days']),
+        openCount: _i(j['open_count']),
+        creditLimit: _d(j['credit_limit']),
+        creditDays: _i(j['credit_days']),
+        phone: _blank(j['phone']),
+        whatsapp: _blank(j['whatsapp']),
+      );
+}
+
+String? _blank(dynamic v) {
+  final s = v?.toString().trim() ?? '';
+  return s.isEmpty ? null : s;
+}
+
+class ReceivablesPage {
+  final int currencyDecimals, total, page, per;
+  final ReceivablesSummary summary;
+  final List<ReceivableRow> rows;
+
+  const ReceivablesPage({
+    required this.currencyDecimals,
+    required this.summary,
+    required this.rows,
+    required this.total,
+    required this.page,
+    required this.per,
+  });
+
+  factory ReceivablesPage.fromJson(Map<String, dynamic> j) => ReceivablesPage(
+        currencyDecimals:
+            j['currency_decimals'] == null ? 2 : _i(j['currency_decimals']),
+        summary: ReceivablesSummary.fromJson(_map(j['summary']) ?? const {}),
+        rows: _list(j['rows'], ReceivableRow.fromJson),
+        total: _i(j['total']),
+        page: j['page'] == null ? 1 : _i(j['page']),
+        per: j['per'] == null ? 30 : _i(j['per']),
+      );
+}
+
+// ───────────────────────── one customer (GET management/receivables/{id}) ─────────────────────────
+
+class OpenItem {
+  final int id, daysOverdue;
+  final String invoiceNo, type, date, dueDate;
+  final double amount, paid, balance;
+  const OpenItem({
+    required this.id,
+    required this.invoiceNo,
+    required this.type,
+    required this.date,
+    required this.dueDate,
+    required this.amount,
+    required this.paid,
+    required this.balance,
+    required this.daysOverdue,
+  });
+  factory OpenItem.fromJson(Map<String, dynamic> j) => OpenItem(
+        id: _i(j['id']),
+        invoiceNo: _s(j['invoice_no']),
+        type: _s(j['type'], 'Invoice'),
+        date: _s(j['date']),
+        dueDate: _s(j['due_date']),
+        amount: _d(j['amount']),
+        paid: _d(j['paid']),
+        balance: _d(j['balance']),
+        daysOverdue: _i(j['days_overdue']),
+      );
+}
+
+class CustomerDues {
+  final int currencyDecimals, id, creditDays;
+  final String name, code;
+  final String? phone, whatsapp, email, address;
+  final String? waNumber; // ready for wa.me (country code added by the server)
+  final double creditLimit, balance, overdue;
+  final String? lastReceiptNo, lastReceiptDate;
+  final double? lastReceiptAmount;
+  final List<OpenItem> items;
+
+  const CustomerDues({
+    required this.currencyDecimals,
+    required this.id,
+    required this.name,
+    required this.code,
+    required this.creditLimit,
+    required this.creditDays,
+    required this.phone,
+    required this.whatsapp,
+    required this.email,
+    required this.address,
+    this.waNumber,
+    required this.balance,
+    required this.overdue,
+    required this.lastReceiptNo,
+    required this.lastReceiptDate,
+    required this.lastReceiptAmount,
+    required this.items,
+  });
+
+  factory CustomerDues.fromJson(Map<String, dynamic> j) {
+    final c = _map(j['customer']) ?? const {};
+    final l = _map(j['last_receipt']);
+    return CustomerDues(
+      currencyDecimals:
+          j['currency_decimals'] == null ? 2 : _i(j['currency_decimals']),
+      id: _i(c['id']),
+      name: _s(c['name']),
+      code: _s(c['code']),
+      creditLimit: _d(c['credit_limit']),
+      creditDays: _i(c['credit_days']),
+      phone: _blank(c['phone']),
+      whatsapp: _blank(c['whatsapp']),
+      email: _blank(c['email']),
+      address: _blank(c['address']),
+      waNumber: _blank(c['wa_number']),
+      balance: _d(j['balance']),
+      overdue: _d(j['overdue']),
+      lastReceiptNo: l == null ? null : _s(l['receipt_no']),
+      lastReceiptDate: l == null ? null : _s(l['date']),
+      lastReceiptAmount: l == null ? null : _d(l['amount']),
+      items: _list(j['items'], OpenItem.fromJson),
     );
   }
 }
