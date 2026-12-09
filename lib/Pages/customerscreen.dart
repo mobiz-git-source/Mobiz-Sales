@@ -12,6 +12,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobizapp/Utilities/location_utils.dart';
+import 'package:mobizapp/Utilities/session_guard.dart';
 import '../Components/commonwidgets.dart';
 import '../Models/Store_model.dart';
 import '../confg/sizeconfig.dart';
@@ -31,6 +32,10 @@ class _CustomersDataScreenState extends State<CustomersDataScreen> {
 CustomerData customer = CustomerData();
 bool _initDone = false;
   bool _nodata = false;
+  // (2026-12-09) a failed load is not "No Data": keep what was shown, say what
+  // went wrong and offer Retry (was: any error or a missing route showed No Data)
+  String? _loadError;
+  Future<void>? _loading;
   List<Data> filteredCustomers = [];
   String searchQuery = '';
   bool _isSearching = false;
@@ -40,6 +45,12 @@ bool _initDone = false;
   @override
   void initState() {
     super.initState();
+    // show the list from the last visit at once, then refresh it
+    if (CustomersDataScreen.loadedCustomerList.isNotEmpty) {
+      customer = CustomerData(data: List.of(CustomersDataScreen.loadedCustomerList));
+      filteredCustomers = customer.data!;
+      _initDone = true;
+    }
     getCustomerDetails();
     requestLocationPermission();
     fetchStoreDetail().then((storeDetail) {
@@ -57,10 +68,13 @@ bool _initDone = false;
   }
 
   Future<void> requestLocationPermission() async {
+    // (2026-12-09) the customer list doesn't depend on the location: asking for
+    // it no longer loads the list a second time (two loads raced, and a failed
+    // second one replaced a good list with "No Data")
     var status = await Permission.location.status;
     if (status.isDenied) {
       if (await Permission.location.request().isGranted) {
-        getCustomerDetails();
+        // nothing to reload
       } else {
         Fluttertoast.showToast(
           msg: "Location permission is required to use this feature.",
@@ -73,13 +87,11 @@ bool _initDone = false;
       }
     } else if (status.isPermanentlyDenied) {
       openAppSettings();
-    } else {
-      getCustomerDetails();
     }
   }
 
   void _searchCustomer(String query) {
-    final filteredList = customer.data!.where((customer) {
+    final filteredList = (customer.data ?? const <Data>[]).where((customer) {
       final customerName = customer.name?.toLowerCase() ?? '';
       final searchLower = query.toLowerCase();
       return customerName.contains(searchLower);
@@ -122,7 +134,7 @@ bool _initDone = false;
                     setState(() {
                       _isSearching = false;
                       searchQuery = '';
-                      filteredCustomers = customer.data!;
+                      filteredCustomers = customer.data ?? [];
                     });
                   },
                 )
@@ -158,9 +170,14 @@ bool _initDone = false;
           CommonWidgets.horizontalSpace(3),
         ],
       ),
-      body: SingleChildScrollView(
+      body: RefreshIndicator(
+        onRefresh: () => getCustomerDetails(),
+        child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           children: [
+            if (_loadError != null)
+              _errorBanner(),
             (_initDone && !_nodata)
                 ? ListView.separated(
                     padding: EdgeInsets.zero,
@@ -183,9 +200,11 @@ bool _initDone = false;
                         children: [
                             CommonWidgets.verticalSpace(3),
                             const Center(
-                              child: Text('No Data'),
+                              child: Text('No shops on your route'),
                             ),
                           ])
+                : (_loadError != null && _initDone)
+                    ? const SizedBox.shrink()
                     : Shimmer.fromColors(
                         baseColor:
                             AppConfig.buttonDeactiveColor.withOpacity(0.1),
@@ -209,8 +228,37 @@ bool _initDone = false;
           ],
         ),
       ),
+      ),
     );
   }
+
+  Widget _errorBanner() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      child: Material(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+          child: Row(
+            children: [
+              Icon(Icons.cloud_off_rounded, color: Colors.red.shade400),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(_loadError!,
+                    style: TextStyle(color: Colors.red.shade700, fontSize: 13)),
+              ),
+              TextButton(
+                onPressed: () => getCustomerDetails(),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _customersCard(Data data) {
     Future<void> _openMapScreen() async {
       final p = LocationUtils.parse(data.location);
@@ -402,54 +450,83 @@ bool _initDone = false;
     }
   }
 
-// AFTER
-  Future<void> getCustomerDetails() async {
-    try {
-      RestDatasource api = RestDatasource();
+  /// Loads the shops of the user's route. One load at a time; a failed load
+  /// keeps the list already shown and offers Retry; tries twice more on its own.
+  Future<void> getCustomerDetails() {
+    return _loading ??= _loadCustomers().whenComplete(() => _loading = null);
+  }
 
-   dynamic resJson = await api.getDetails(
-    '/api/get_customer?store_id=${AppState().storeId}&route_id=${AppState().routeId}',
-    AppState().token);
-// print('Cust $resJson'); // log nirayunnathu kondu comment cheythu
-
-      if (resJson != null &&
-          resJson['data'] != null &&
-          resJson['data'].length > 0) {
-        customer = CustomerData.fromJson(resJson);
-        CustomersDataScreen.loadedCustomerList = customer.data ?? [];
-if (mounted) {
-  setState(() {
-    if (searchQuery.isNotEmpty) {
-      filteredCustomers = customer.data!.where((c) {
-        return (c.name?.toLowerCase() ?? '')
-            .contains(searchQuery.toLowerCase());
-      }).toList();
-    } else {
-      filteredCustomers = customer.data!;
-    }
-    _nodata = false;
-    _initDone = true;
-  });
-}
-      } else {
-        if (mounted) {
-          setState(() {
-            _nodata = true;
-            _initDone = true;
-          });
+  Future<void> _loadCustomers() async {
+    if (mounted && _loadError != null) setState(() => _loadError = null);
+    String? error;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) {
+        await Future.delayed(Duration(seconds: attempt * 2));
+        if (!mounted) return;
+      }
+      error = null;
+      try {
+        // the home page may not have loaded the route yet
+        if (!await SessionGuard.ensureRoute()) {
+          error = 'Your route is not loaded yet.';
+          continue;
         }
-      }
-    } catch (e) {
-      print('Cust Error: $e');
-      // Network/server failure — stop the shimmer from being stuck
-      // forever; show "No Data" instead so the user isn't left staring
-      // at a permanent loading state.
-      if (mounted) {
-        setState(() {
-          _nodata = true;
-          _initDone = true;
-        });
+        final api = RestDatasource();
+        final dynamic resJson = await api.getDetails(
+            '/api/get_customer?store_id=${AppState().storeId}&route_id=${AppState().routeId}',
+            AppState().token);
+
+        if (resJson is Map && resJson['data'] is List) {
+          final list = resJson['data'] as List;
+          if (list.isEmpty) {
+            // a real empty route (the server answered)
+            if (mounted) {
+              setState(() {
+                customer = CustomerData(data: []);
+                CustomersDataScreen.loadedCustomerList = [];
+                filteredCustomers = [];
+                _nodata = true;
+                _initDone = true;
+                _loadError = null;
+              });
+            }
+            return;
+          }
+          customer = CustomerData.fromJson(Map<String, dynamic>.from(resJson));
+          CustomersDataScreen.loadedCustomerList = customer.data ?? [];
+          if (mounted) {
+            setState(() {
+              filteredCustomers = searchQuery.isNotEmpty
+                  ? (customer.data ?? []).where((c) {
+                      return (c.name?.toLowerCase() ?? '')
+                          .contains(searchQuery.toLowerCase());
+                    }).toList()
+                  : (customer.data ?? []);
+              _nodata = false;
+              _initDone = true;
+              _loadError = null;
+            });
+          }
+          return;
+        }
+        final msgs = (resJson is Map) ? resJson['messages'] : null;
+        error = (msgs is List && msgs.isNotEmpty)
+            ? msgs.first.toString()
+            : 'Could not load shops.';
+      } catch (e) {
+        error = 'Could not load shops. Check the internet connection.';
       }
     }
+    if (!mounted) return;
+    setState(() {
+      _loadError = error;
+      _initDone = true;
+      // keep the list already on screen; with nothing to show, the banner says why
+      _nodata = false;
+      if ((customer.data ?? []).isEmpty) {
+        customer = CustomerData(data: []);
+        filteredCustomers = [];
+      }
+    });
   }
 }
