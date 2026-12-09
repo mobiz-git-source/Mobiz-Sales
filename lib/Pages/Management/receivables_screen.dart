@@ -680,7 +680,7 @@ class _CustomerDuesViewState extends State<_CustomerDuesView> {
   }
 
   Widget _item(OpenItem it, int dec) {
-    final late = it.daysOverdue > 0 && it.balance > 0;
+    final isLate = it.daysOverdue > 0 && it.balance > 0;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
@@ -708,7 +708,7 @@ class _CustomerDuesViewState extends State<_CustomerDuesView> {
               Text(MF.money(it.balance, decimals: dec),
                   style: MT.body.copyWith(fontWeight: FontWeight.w700, color: it.balance < 0 ? MC.teal : MC.text)),
               const SizedBox(height: 3),
-              if (late)
+              if (isLate)
                 MgmtTag('${it.daysOverdue}d late', it.daysOverdue > 90 ? MC.rose : MC.orange)
               else if (it.paid != 0)
                 Text('paid ${MF.whole(it.paid)}', style: MT.label.copyWith(fontSize: 11.5)),
