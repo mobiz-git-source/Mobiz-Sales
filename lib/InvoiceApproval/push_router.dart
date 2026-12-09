@@ -129,6 +129,43 @@ class PushRouter {
           ],
         ),
       );
+      return;
+    }
+
+    // (2026-12-09) stock / offload requests, expenses and day closes:
+    //  - to the office (role approver): what was sent; approving is on the web
+    //  - to the salesman (role requester): the decision, with a button to the list
+    const lists = {
+      'van_request': '/vanstockrequests',
+      'offload_request': '/OffLoadRequest',
+      'expense': '/Expensespage',
+      'day_close': '/DaycloseReport',
+    };
+    if (lists.containsKey(screen)) {
+      final title = '${d['_title'] ?? ''}'.isNotEmpty ? '${d['_title']}' : 'Notification';
+      final body = '${d['_body'] ?? ''}';
+      final route = '${d['role'] ?? ''}' == 'requester' ? lists[screen] : null;
+      approvalsChanged.value++;
+      showDialog(
+        context: ctx,
+        builder: (dc) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dc),
+                child: Text(route == null ? 'OK' : 'Close')),
+            if (route != null)
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(dc);
+                  nav.pushNamed(route!);
+                },
+                child: const Text('Open'),
+              ),
+          ],
+        ),
+      );
     }
   }
 }

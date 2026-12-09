@@ -94,7 +94,10 @@ class _NotificationPageState extends State<NotificationPage> {
 
       if (n.type.startsWith('invoice_approval_') ||
         n.type == 'invoice_approved' ||
-        n.type == 'invoice_rejected') {
+        n.type == 'invoice_rejected' ||
+        // (2026-12-09) stock / offload requests, expenses, day closes
+        const ['van_request', 'offload_request', 'expense', 'day_close']
+            .contains('${n.data['screen'] ?? ''}')) {
       PushRouter.onTap({
         ...n.data,
         'type': n.type,

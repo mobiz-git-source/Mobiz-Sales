@@ -515,14 +515,14 @@ class _CustomerDuesViewState extends State<_CustomerDuesView> {
     }
   }
 
-  /// Digits for tel: / wa.me. A 10-digit number starting with 0 is taken as a
-  /// UAE mobile (05x...) and given the 971 country code for WhatsApp.
+  /// Digits for tel: / wa.me. For WhatsApp the server sends the number with
+  /// the right country code (customer's or company's country); without it the
+  /// number is used as typed (only + and 00 removed).
   String _digits(String raw, {bool forWhatsapp = false}) {
     var d = raw.replaceAll(RegExp(r'[^0-9+]'), '');
     if (!forWhatsapp) return d;
     d = d.replaceAll('+', '');
     if (d.startsWith('00')) d = d.substring(2);
-    if (d.length == 10 && d.startsWith('0')) d = '971${d.substring(1)}';
     return d;
   }
 
@@ -542,7 +542,7 @@ class _CustomerDuesViewState extends State<_CustomerDuesView> {
   }
 
   void _whatsapp(CustomerDues d) {
-    final number = d.whatsapp ?? d.phone;
+    final number = d.waNumber ?? d.whatsapp ?? d.phone;
     if (number == null) return;
     final dec = d.currencyDecimals;
     // the message never hides amounts: it goes to the customer

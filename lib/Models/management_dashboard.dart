@@ -704,6 +704,7 @@ class CustomerDues {
   final int currencyDecimals, id, creditDays;
   final String name, code;
   final String? phone, whatsapp, email, address;
+  final String? waNumber; // ready for wa.me (country code added by the server)
   final double creditLimit, balance, overdue;
   final String? lastReceiptNo, lastReceiptDate;
   final double? lastReceiptAmount;
@@ -720,6 +721,7 @@ class CustomerDues {
     required this.whatsapp,
     required this.email,
     required this.address,
+    this.waNumber,
     required this.balance,
     required this.overdue,
     required this.lastReceiptNo,
@@ -743,6 +745,7 @@ class CustomerDues {
       whatsapp: _blank(c['whatsapp']),
       email: _blank(c['email']),
       address: _blank(c['address']),
+      waNumber: _blank(c['wa_number']),
       balance: _d(j['balance']),
       overdue: _d(j['overdue']),
       lastReceiptNo: l == null ? null : _s(l['receipt_no']),
