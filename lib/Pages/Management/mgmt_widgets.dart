@@ -389,6 +389,35 @@ class MgmtChip extends StatelessWidget {
   }
 }
 
+/// (2026-12-10) A choice pill on the dark top area: white when selected,
+/// a faint outline with readable light text when not.
+class MgmtDarkPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const MgmtDarkPill({super.key, required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? Colors.white : Colors.white.withOpacity(0.10),
+      shape: StadiumBorder(
+          side: BorderSide(color: selected ? Colors.white : Colors.white.withOpacity(0.22))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Text(label,
+              style: MT.chip.copyWith(
+                  color: selected ? MC.ink : Colors.white,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+        ),
+      ),
+    );
+  }
+}
+
 /// Search field on a soft grey pill; shows a clear button while not empty.
 class MgmtSearchBox extends StatelessWidget {
   final TextEditingController controller;

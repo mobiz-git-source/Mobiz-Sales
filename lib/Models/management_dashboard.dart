@@ -28,15 +28,84 @@ double? pctChange(double value, double? prev) {
 // ───────────────────────── shared ─────────────────────────
 
 class AppAction {
-  final String screen; // invoice_approvals | pdc | dues
+  final String screen; // invoice_approvals | pdc | dues | credit_requests | list
   final String? due; // overdue | today | all (pdc only)
-  const AppAction(this.screen, this.due);
+  final String? kind; // (2026-12-10) list: draft_invoices | draft_purchases | docs_expired | docs_soon
+  const AppAction(this.screen, this.due, [this.kind]);
 
   static AppAction? from(dynamic v) {
     final m = _map(v);
     if (m == null) return null;
-    return AppAction(_s(m['screen']), m['due']?.toString());
+    return AppAction(_s(m['screen']), m['due']?.toString(), m['kind']?.toString());
   }
+}
+
+// ───────────────────────── (2026-12-10) lists behind "Waiting on you" ─────────────────────────
+
+class AttentionRow {
+  final String title, sub, tone;
+  final String? date, badge;
+  final double? amount;
+  const AttentionRow(this.title, this.sub, this.amount, this.date, this.badge, this.tone);
+  factory AttentionRow.fromJson(Map<String, dynamic> j) => AttentionRow(
+      _s(j['title']), _s(j['sub']), _dn(j['amount']), j['date']?.toString(), j['badge']?.toString(), _s(j['tone'], 'info'));
+}
+
+class AttentionList {
+  final String title, note;
+  final int decimals;
+  final List<AttentionRow> rows;
+  const AttentionList(this.title, this.note, this.decimals, this.rows);
+  factory AttentionList.fromJson(Map<String, dynamic> j) => AttentionList(
+      _s(j['title']), _s(j['note']), _i(j['decimals'] ?? 2), _list(j['rows'], AttentionRow.fromJson));
+}
+
+// ───────────────────────── (2026-12-10) customer credit change approvals ─────────────────────────
+
+class CreditRequest {
+  final int id, customerId, oldDays, newDays;
+  final String customer, oldTerms, newTerms;
+  final String? code, requestedBy, requestedAt;
+  final double balance, oldLimit, newLimit;
+  const CreditRequest({
+    required this.id,
+    required this.customerId,
+    required this.customer,
+    required this.code,
+    required this.balance,
+    required this.oldTerms,
+    required this.newTerms,
+    required this.oldLimit,
+    required this.newLimit,
+    required this.oldDays,
+    required this.newDays,
+    required this.requestedBy,
+    required this.requestedAt,
+  });
+  factory CreditRequest.fromJson(Map<String, dynamic> j) => CreditRequest(
+        id: _i(j['id']),
+        customerId: _i(j['customer_id']),
+        customer: _s(j['customer']),
+        code: j['code']?.toString(),
+        balance: _d(j['balance']),
+        oldTerms: _s(j['old_terms']),
+        newTerms: _s(j['new_terms']),
+        oldLimit: _d(j['old_limit']),
+        newLimit: _d(j['new_limit']),
+        oldDays: _i(j['old_days']),
+        newDays: _i(j['new_days']),
+        requestedBy: j['requested_by']?.toString(),
+        requestedAt: j['requested_at']?.toString(),
+      );
+}
+
+class CreditRequests {
+  final bool canApprove;
+  final int decimals;
+  final List<CreditRequest> items;
+  const CreditRequests(this.canApprove, this.decimals, this.items);
+  factory CreditRequests.fromJson(Map<String, dynamic> j) => CreditRequests(
+      j['can_approve'] == true, _i(j['decimals'] ?? 2), _list(j['items'], CreditRequest.fromJson));
 }
 
 class PeriodInfo {

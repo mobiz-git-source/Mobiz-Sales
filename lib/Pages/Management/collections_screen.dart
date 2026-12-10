@@ -273,17 +273,12 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                 for (final p in periods)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(label(p[0], p[1])),
+                    // (2026-12-10) own pill: the theme's chip made unselected
+                    // periods white, so their light text could not be read
+                    child: MgmtDarkPill(
+                      label: label(p[0], p[1]),
                       selected: _period == p[0],
-                      onSelected: (_) => _setPeriod(p[0]),
-                      showCheckmark: false,
-                      labelStyle: MT.chip.copyWith(
-                          color: _period == p[0] ? MC.ink : Colors.white70),
-                      selectedColor: Colors.white,
-                      backgroundColor: Colors.white.withOpacity(0.08),
-                      side: BorderSide.none,
-                      shape: const StadiumBorder(),
+                      onTap: () => _setPeriod(p[0]),
                     ),
                   ),
               ],

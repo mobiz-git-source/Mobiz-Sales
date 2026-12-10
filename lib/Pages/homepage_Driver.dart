@@ -1,3 +1,4 @@
+import 'package:mobizapp/Components/app_drawer.dart';
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
@@ -156,59 +157,12 @@ void initState() {
           ),
         ),
       ),
-      drawer: SizedBox(
-        width: SizeConfig.blockSizeHorizontal * 50,
-        child: Drawer(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 10.0),
-            child: Column(
-              children: [
-                CommonWidgets.verticalSpace(8),
-                CircleAvatar(
-                  radius: 55.0,
-                  backgroundColor: Colors.transparent,
-                  child: Image.asset(
-                    'Assets/Images/profile.png',
-                    fit: BoxFit.contain,
-                  ),
-                ),
-                CommonWidgets.verticalSpace(3),
-                ListTile(
-                  leading: Icon(Icons.drive_file_rename_outline),
-                  title: const Text('Edit Profile'),
-                  onTap: () {
-                    print(AppState().rolId);
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Icons.call),
-                  title: const Text('Contact Us'),
-                  onTap: () {},
-                ),
-                ListTile(
-                  leading: Icon(Icons.print),
-                  title: const Text('Printer'),
-                  onTap: () {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => PrinterTest(),
-                        ));
-                  },
-                ),
-                ListTile(
-                  leading: Icon(Icons.logout),
-                  title: Text('Log Out'),
-                  onTap: () {
-                    conformation(context);
-                  },
-                ),
-                const Divider(),
-                Text('v$_appVersion'),
-              ],
-            ),
-          ),
-        ),
+      // (2026-12-10) the same modern side menu as the other home pages
+      drawer: AppDrawer(
+        version: _appVersion,
+        onPrinter: () => Navigator.push(
+            context, MaterialPageRoute(builder: (context) => PrinterTest())),
+        onLogout: () => conformation(context),
       ),
       body: SingleChildScrollView(
         child: Column(
@@ -577,37 +531,51 @@ void initState() {
           }
         }
       },
+      // (2026-12-10) white card, indigo icon on a soft square (was a solid
+      // purple box): the same look as the sales home and management dashboard
       child: Container(
         width: SizeConfig.blockSizeHorizontal * 25,
         height: SizeConfig.blockSizeVertical * 12.5,
-        decoration: const BoxDecoration(
-            borderRadius: BorderRadius.all(Radius.circular(10)),
-            color: AppConfig.colorPrimary),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE8E8EF)),
+          boxShadow: const [
+            BoxShadow(color: Color(0x0F1A1833), blurRadius: 18, offset: Offset(0, 6)),
+          ],
+        ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (icon != null)
-              Icon(
-                icon,
-                color: AppConfig.backgroundColor,
-                size: 40,
-              )
-            else if (image != null)
-              Image.asset(
-                image,
-                width: 50,
-                height: 40,
-                fit: BoxFit.contain,
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: const Color(0xFF5A4FF0).withOpacity(0.10),
+                borderRadius: BorderRadius.circular(14),
               ),
+              child: icon != null
+                  ? Icon(icon, color: const Color(0xFF5A4FF0), size: 24)
+                  : (image != null
+                      ? Padding(
+                          padding: const EdgeInsets.all(11),
+                          child: Image.asset(image,
+                              fit: BoxFit.contain, color: const Color(0xFF5A4FF0)))
+                      : const SizedBox.shrink()),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
-              width: SizeConfig.blockSizeHorizontal * 18,
+              width: SizeConfig.blockSizeHorizontal * 22,
               child: Center(
                 child: Text(
                   title,
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: AppConfig.backgroundColor,
+                      color: const Color(0xFF1C1B2E),
+                      fontWeight: FontWeight.w500,
                       fontSize: AppConfig.textCaption3Size),
                 ),
               ),

@@ -1,3 +1,5 @@
+import 'package:mobizapp/Pages/Management/attention_list_screen.dart';
+import 'package:mobizapp/Pages/Management/credit_requests_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -281,6 +283,19 @@ class _DashboardScreenState extends State<DashboardScreen>
         break;
       case 'dues':
         _openReceivables(filter: 'overdue');
+        break;
+      // (2026-12-10) credit changes to approve, and the lists behind drafts / documents
+      case 'credit_requests':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const CreditRequestsScreen()))
+            .then((_) => _load(silent: true));
+        break;
+      case 'list':
+        if (a.kind != null) {
+          Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => AttentionListScreen(kind: a.kind!, title: 'Waiting on you')));
+        }
         break;
     }
   }
@@ -804,38 +819,79 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   // ───────────────────────── KPI card (one card, 2 × 2) ─────────────────────────
 
+  // (2026-12-10) each figure is its own card with a coloured icon (was one
+  // box cut into plain rectangles)
   Widget _cell({
     required String label,
     required String value,
     Widget? bottom,
     VoidCallback? onTap,
+    IconData icon = Icons.insights_outlined,
+    Color color = MC.indigo,
   }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Ink(
+          decoration: MD.card(radius: 18),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text(label, style: MT.label)),
-                if (onTap != null)
-                  const Icon(Icons.chevron_right_rounded,
-                      size: 18, color: MC.muted),
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: MC.tint(color),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(icon, size: 18, color: color),
+                    ),
+                    const Spacer(),
+                    if (onTap != null)
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: const BoxDecoration(color: MC.surface, shape: BoxShape.circle),
+                        child: const Icon(Icons.arrow_forward_rounded, size: 15, color: MC.muted),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: MT.label),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value, style: MT.figure),
+                ),
+                if (bottom != null) ...[const SizedBox(height: 8), bottom],
               ],
             ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, style: MT.figure),
-            ),
-            if (bottom != null) ...[const SizedBox(height: 8), bottom],
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  (IconData, Color) _tileLook(String key) {
+    switch (key) {
+      case 'cash':
+        return (Icons.account_balance_outlined, MC.teal);
+      case 'payables':
+        return (Icons.outbox_outlined, MC.orange);
+      case 'purchases':
+        return (Icons.shopping_cart_outlined, MC.indigo);
+      case 'returns':
+        return (Icons.assignment_return_outlined, MC.rose);
+      default:
+        return (Icons.insights_outlined, MC.indigo);
+    }
   }
 
   Widget _kpiCard(ManagementDashboard d) {
@@ -850,6 +906,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         label: 'Collected',
         value: MF.money(c.total, decimals: dec),
         onTap: _openCollections,
+        icon: Icons.savings_outlined,
+        color: MC.teal,
         bottom: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -874,6 +932,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         label: r.label.isEmpty ? 'Receivable' : r.label,
         value: MF.money(r.value, decimals: dec),
         onTap: _openReceivables,
+        icon: Icons.account_balance_wallet_outlined,
+        color: MC.rose,
         bottom: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -904,6 +964,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         label: 'Cheques in hand',
         value: MF.money(all?.amount ?? d.cheques!.dueOrOverdue, decimals: dec),
         onTap: () => Navigator.pushNamed(context, PdcScreen.routeName),
+        icon: Icons.payments_outlined,
+        color: MC.indigo,
         bottom: Wrap(
           spacing: 6,
           runSpacing: 4,
@@ -922,6 +984,8 @@ class _DashboardScreenState extends State<DashboardScreen>
       cells.add(_cell(
         label: o.label.isEmpty ? 'Sales orders' : o.label,
         value: MF.money(o.value, decimals: dec),
+        icon: Icons.receipt_long_outlined,
+        color: const Color(0xFFB26A00),
         // TODO: open the sales orders list here if you want a tap target
         bottom: _change(o.change, o.sub.isEmpty ? '' : ', ${o.sub}'),
       ));
@@ -929,10 +993,14 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     // Extra tiles the server may add (cash, payables, purchases, profit)
     for (final t in d.kpis?.tiles ?? const <KpiTile>[]) {
-      if (const ['sales', 'receivables', 'orders'].contains(t.key)) continue;
+      // (2026-12-10) net profit is not shown (it is not the true profit without stock / period-end entries)
+      if (const ['sales', 'receivables', 'orders', 'profit'].contains(t.key)) continue;
+      final look = _tileLook(t.key);
       cells.add(_cell(
         label: t.label,
         value: MF.money(t.value, decimals: dec),
+        icon: look.$1,
+        color: look.$2,
       bottom: _change(t.change, (t.change != null && t.sub.isNotEmpty) ? ', ${t.sub}' : t.sub),
       ));
     }
@@ -941,19 +1009,19 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     final rows = <Widget>[];
     for (var i = 0; i < cells.length; i += 2) {
-      if (i > 0) rows.add(const Divider(height: 1, color: MC.hairline));
+      if (i > 0) rows.add(const SizedBox(height: 12));
       rows.add(IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(child: cells[i]),
-            Container(width: 1, color: MC.hairline),
+            const SizedBox(width: 12),
             Expanded(child: i + 1 < cells.length ? cells[i + 1] : const SizedBox()),
           ],
         ),
       ));
     }
-    return _card(padding: EdgeInsets.zero, child: Column(children: rows));
+    return Column(children: rows);
   }
 
   // ───────────────────────── needs attention ─────────────────────────
@@ -966,6 +1034,12 @@ class _DashboardScreenState extends State<DashboardScreen>
         return Icons.payments_outlined;
       case 'dues':
         return Icons.schedule_rounded;
+      case 'credit_requests':
+        return Icons.verified_user_outlined;
+      case 'list':
+        return (a?.kind ?? '').startsWith('docs')
+            ? Icons.description_outlined
+            : Icons.edit_note_rounded;
       default:
         return Icons.info_outline_rounded;
     }
@@ -1350,6 +1424,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           _drawerItem(Icons.payments_outlined, 'Cheques (PDC)', () {
             Navigator.pop(context);
             Navigator.pushNamed(context, PdcScreen.routeName);
+          }),
+          _drawerItem(Icons.verified_user_outlined, 'Credit approvals', () {
+            Navigator.pop(context);
+            Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const CreditRequestsScreen()))
+                .then((_) => _load(silent: true));
           }),
           _drawerItem(Icons.fact_check_outlined, 'Invoice approvals', () {
             Navigator.pop(context);

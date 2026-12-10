@@ -23,12 +23,13 @@
 //     );
 //   }
 // }
+// (2026-12-10) amounts are decimals (they were cut to whole numbers with toInt)
 class SalesReport {
-  final int todaySale;
-  final int weekSale;
-  final int monthSale;
-  final int beforeThisMonthSale;
-  final int totalSale;
+  final double todaySale;
+  final double weekSale;
+  final double monthSale;
+  final double beforeThisMonthSale;
+  final double totalSale;
 
   SalesReport({
     required this.todaySale,
@@ -38,13 +39,16 @@ class SalesReport {
     required this.totalSale,
   });
 
+  static double _d(dynamic v) =>
+      v is num ? v.toDouble() : double.tryParse('${v ?? ''}'.replaceAll(',', '')) ?? 0;
+
   factory SalesReport.fromJson(Map<String, dynamic> json) {
     return SalesReport(
-      todaySale: (json['today_sale'] as num).toInt(),
-      weekSale: (json['week_sale'] as num).toInt(),
-      monthSale: (json['month_sale'] as num).toInt(),
-      beforeThisMonthSale: (json['befor_this_month_sale'] as num).toInt(),
-      totalSale: (json['total_sale'] as num).toInt(),
+      todaySale: _d(json['today_sale']),
+      weekSale: _d(json['week_sale']),
+      monthSale: _d(json['month_sale']),
+      beforeThisMonthSale: _d(json['befor_this_month_sale']),
+      totalSale: _d(json['total_sale']),
     );
   }
 }

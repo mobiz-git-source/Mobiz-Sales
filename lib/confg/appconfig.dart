@@ -6,19 +6,21 @@ class AppConfig {
 
   static const appVersion = "0.1.1";
   static const Map<int, Color> colorTheme = {
-    50: Color.fromRGBO(116, 66, 134, .1),
-    100: Color.fromRGBO(116, 66, 134, .2),
-    200: Color.fromRGBO(116, 66, 134, .3),
-    300: Color.fromRGBO(116, 66, 134, .4),
-    400: Color.fromRGBO(116, 66, 134, .5),
-    500: Color.fromRGBO(116, 66, 134, .6),
-    600: Color.fromRGBO(116, 66, 134, .7),
-    700: Color.fromRGBO(116, 66, 134, .8),
-    800: Color.fromRGBO(116, 66, 134, .9),
-    900: Color.fromRGBO(116, 66, 134, 1),
+    50: Color.fromRGBO(90, 79, 240, .1),
+    100: Color.fromRGBO(90, 79, 240, .2),
+    200: Color.fromRGBO(90, 79, 240, .3),
+    300: Color.fromRGBO(90, 79, 240, .4),
+    400: Color.fromRGBO(90, 79, 240, .5),
+    500: Color.fromRGBO(90, 79, 240, .6),
+    600: Color.fromRGBO(90, 79, 240, .7),
+    700: Color.fromRGBO(90, 79, 240, .8),
+    800: Color.fromRGBO(90, 79, 240, .9),
+    900: Color.fromRGBO(90, 79, 240, 1),
   };
 
-  static const Color colorPrimary = Color(0xFF4B49AC); //Color(0xFF24685B); //
+  // (2026-12-10) one palette for the whole app, the management dashboard's: deep ink tops, indigo accents
+  // (was 0xFF4B49AC: invoice approval / notifications / side menu did not match the dashboard)
+  static const Color colorPrimary = Color(0xFF1A1833); // was Color(0xFF4B49AC)
 
   static const Color colorSuccess = Color(0xFF63BD99);
 
@@ -44,8 +46,9 @@ class AppConfig {
   
  static const TextStyle pageTitleStyle = TextStyle(
   color: backgroundColor,
-  fontSize: 20,
-  fontWeight: FontWeight.w400,
+  fontSize: 19,
+  fontWeight: FontWeight.w600,
+  letterSpacing: -0.2,
 );
 
   ///Fonts
@@ -91,11 +94,11 @@ class AppConfig {
   static var textLabelWeight = FontWeight.w600;
   static var textFontFamily = "opensans";
 
-  static Color textColorPrimary = Color(0xFF744286);
+  static Color textColorPrimary = Color(0xFF5A4FF0); // was 0xFF744286 (purple)
   static Color textColorBasic = Color(0xFF222B45);
   static Color textColorHint = Color(0xFF8F9BB3);
   static Color textColorDisabled = textColorHint;
-  static Color dashboardIconsColor = Color(0xFF815492);
+  static Color dashboardIconsColor = Color(0xFF5A4FF0); // was 0xFF815492 (purple)
 
   //// Icons
   var iconSizeSmall = SizeConfig.safeBlockVertical! * 3;

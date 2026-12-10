@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_log.dart';
 
 class TokenStore {
   static String? token;
@@ -44,6 +45,7 @@ class AuthClient extends http.BaseClient {
   final http.Client _inner = http.Client();
 
   static const _skip = [
+    '/api/app-log',
     '/api/login',
     '/api/register',
     '/api/refresh',
@@ -57,8 +59,55 @@ class AuthClient extends http.BaseClient {
 
   bool _needsToken(Uri u) => !_skip.any((s) => u.path.contains(s));
 
+  /// Every call of the app passes here: problems go to the connection log
+  /// (ApiLog) so an empty screen can be traced. A GET that gets no answer in
+  /// 60 seconds fails (it used to wait for ever, with the screen loading).
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final sw = Stopwatch()..start();
+    ApiLog.checkParams(request.method, request.url);
+    try {
+      var future = _send(request);
+      if (request.method == 'GET') {
+        future = future.timeout(const Duration(seconds: 60));
+      }
+      final res = await future;
+      final ms = sw.elapsedMilliseconds;
+      if (res.statusCode >= 400) {
+        ApiLog.add(
+          kind: (res.statusCode == 401 || res.statusCode == 403)
+              ? 'auth'
+              : 'http_error',
+          method: request.method,
+          url: request.url,
+          status: res.statusCode,
+          ms: ms,
+          message: 'HTTP ${res.statusCode}'
+              '${TokenStore.token == null ? ' (no login token on the phone)' : ''}',
+        );
+      } else if (ms > 15000) {
+        ApiLog.add(
+            kind: 'slow',
+            method: request.method,
+            url: request.url,
+            status: res.statusCode,
+            ms: ms,
+            message: 'answer took ${(ms / 1000).toStringAsFixed(1)} s');
+      }
+      return res;
+    } catch (e) {
+      ApiLog.add(
+        kind: ApiLog.kindOf(e),
+        method: request.method,
+        url: request.url,
+        ms: sw.elapsedMilliseconds,
+        message: '${e.runtimeType}: $e',
+      );
+      rethrow;
+    }
+  }
+
+  Future<http.StreamedResponse> _send(http.BaseRequest request) async {
     request.headers['app-version'] = TokenStore.appVersion;
 
     if (!_needsToken(request.url) || TokenStore.token == null) {
@@ -98,6 +147,12 @@ class AuthClient extends http.BaseClient {
     try {
       final login = TokenStore.loginTime;
       if (login == null || DateTime.now().difference(login).inDays >= 14) {
+        ApiLog.add(
+            kind: 'refresh_failed',
+            url: any,
+            message: login == null
+                ? 'no login time on the phone: sent back to login'
+                : 'login older than 14 days: sent back to login');
         await TokenStore.clear();
         onSessionExpired?.call();
         return false;
@@ -118,10 +173,19 @@ class AuthClient extends http.BaseClient {
           return true;
         }
       }
+      ApiLog.add(
+          kind: 'refresh_failed',
+          url: uri,
+          status: r.statusCode,
+          message: 'refresh refused (HTTP ${r.statusCode}): sent back to login');
       await TokenStore.clear();
       onSessionExpired?.call();
       return false;
-    } catch (_) {
+    } catch (e) {
+      ApiLog.add(
+          kind: 'refresh_failed',
+          url: any,
+          message: 'refresh could not be sent (${e.runtimeType}): the call went on with the old login');
       return false;
     }
   }

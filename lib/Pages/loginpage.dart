@@ -91,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
   InputDecoration _field(String label, IconData icon, {Widget? suffix}) =>
       InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, size: 20),
+        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF5A4FF0)),
         suffixIcon: suffix,
         filled: true,
         fillColor: const Color(0xFFF4F5F9),
@@ -127,7 +127,7 @@ class _LoginScreenState extends State<LoginScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [_ink, AppConfig.colorPrimary],
+                colors: [_ink, Color(0xFF3A3399)],   // ink to indigo (AppConfig.colorPrimary is ink now)
               ),
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
             ),
@@ -143,16 +143,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            padding: const EdgeInsets.all(9),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
+                          // (2026-12-10) the logo sits on the dark band in white,
+                          // without a tile behind it
+                          SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: ColorFiltered(
+                              colorFilter: const ColorFilter.mode(
+                                  Colors.white, BlendMode.srcIn),
+                              child: Image.asset('Assets/Images/logo.png',
+                                  fit: BoxFit.contain),
                             ),
-                            child: Image.asset('Assets/Images/logo.png',
-                                fit: BoxFit.contain),
                           ),
                           const SizedBox(width: 14),
                           const Column(
@@ -209,7 +210,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ],
                                 onSubmitted: (_) => _passwordFocus.requestFocus(),
                                 decoration: _field(
-                                    'Email', Icons.alternate_email_rounded),
+                                    'Email', Icons.mail_outline_rounded),
                               ),
                               const SizedBox(height: 14),
                               TextField(
@@ -221,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 onSubmitted: (_) => _submit(),
                                 decoration: _field(
                                   'Password',
-                                  Icons.lock_outline_rounded,
+                                  Icons.key_rounded,
                                   suffix: IconButton(
                                     tooltip: _obscurePassword
                                         ? 'Show password'

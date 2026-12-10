@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import 'package:intl/intl.dart';
-import 'package:mobizapp/confg/appconfig.dart';
 import 'package:open_file/open_file.dart';
 import 'dart:io';
 import 'package:pdf/pdf.dart';
@@ -10,7 +8,11 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:path_provider/path_provider.dart';
 
 import '../../Models/appstate.dart';
+import '../../Components/load_state.dart';
 import '../../Utilities/date_helper.dart';
+import '../../Utilities/rest_ds.dart';
+import '../../confg/mgmt_theme.dart';
+import '../Management/mgmt_widgets.dart';
 
 class AgeingSummaryScreen extends StatefulWidget {
   static const routeName = "/AgeingSummaryScreen";
@@ -31,7 +33,6 @@ class _AgeingSummaryScreenState extends State<AgeingSummaryScreen> {
 TextEditingController customerSearchController = TextEditingController();
   DateTime asOnDate = DateTime.now();
   String reportType = 'All';
-  bool _isSearching = false;
 
   @override
   void initState() {
@@ -47,7 +48,7 @@ TextEditingController customerSearchController = TextEditingController();
 
     try {
       final response = await http.get(
-        Uri.parse('https://api.mobiz.ae/api/aging-report?store_id=${AppState().storeId}&user_id=${AppState().userId}'),
+        Uri.parse('${RestDatasource().BASE_URL}/api/aging-report?store_id=${AppState().storeId}&user_id=${AppState().userId}'),
       );
 
       if (response.statusCode == 200) {
@@ -66,13 +67,16 @@ TextEditingController customerSearchController = TextEditingController();
         throw Exception('Failed to load data. Status code: ${response.statusCode}');
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        errorMessage = e.toString();
+        errorMessage = LoadState.reason(e);
       });
     } finally {
-      setState(() {
-        isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
 
@@ -445,170 +449,304 @@ TextEditingController customerSearchController = TextEditingController();
     await OpenFile.open(file.path);
   }
 
+  // 2026-12-10: redesigned in the management style (dark top with the total,
+  // a bar per age bucket you can tap to filter, customer cards that open to
+  // their invoices). The data, search and PDF are unchanged.
+  static const _buckets = [
+    ('0_30', '0-30 days'),
+    ('31_60', '31-60 days'),
+    ('61_90', '61-90 days'),
+    ('91_120', '91-120 days'),
+    ('120_plus', 'Over 120 days'),
+  ];
+  String? _bucket; // null = all customers
+
+  int get _dec => AppState().noOfDecimals ?? 2;
+
+  List<dynamic> get _shown => _bucket == null
+      ? customers
+      : customers
+          .where((c) => _parseAmount(c['total']?[_bucket]) > 0)
+          .toList();
+
   @override
   Widget build(BuildContext context) {
+    final pad = MD.sidePad(context);
+    final (whole, frac) = MF.split(totalOutstanding, decimals: _dec);
+    final shown = _shown;
     return Scaffold(
-     appBar: AppBar(
-        iconTheme: IconThemeData(color: Colors.white),
-        title: _isSearching
-            ? TextField(
-                autofocus: true,
-                controller: customerSearchController,
-                decoration: const InputDecoration(
-                  hintText: 'Search Customer...',
-                  hintStyle: TextStyle(color: Colors.white70),
-                  border: InputBorder.none,
-                ),
-                style: const TextStyle(color: Colors.white),
-                onChanged: (value) => applyFilters(),
-              )
-            : const Text('Ageing Report',  style: AppConfig.pageTitleStyle,),
-        backgroundColor: AppConfig.colorPrimary,
-        actions: [
-          IconButton(
-            icon: Icon(_isSearching ? Icons.close : Icons.search),
-            onPressed: () {
-              setState(() {
-                if (_isSearching) {
-                  customerSearchController.clear();
-                  applyFilters();
-                  _isSearching = false;
-                } else {
-                  _isSearching = true;
-                }
-              });
-            },
-          ),
-        ],
-      ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : errorMessage.isNotEmpty
-          ? Center(child: Text(errorMessage))
-          : customers.isEmpty
-          ? const Center(child: Text('No customers found'))
-          : Column(
-        children: [
-          // Filter controls
-       const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey[200],
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Total Outstanding ${_formatAmount(totalOutstanding)}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              IconButton(
-                  onPressed: () => _generateAndSharePdf(),
-                  icon: Icon(
-                    Icons.document_scanner,
-                    color: Colors.red,
-                  )),
-            ],
-          ),
-
-          // Customers List
-          Expanded(
-            child: ListView.builder(
-              itemCount: customers.length,
-              itemBuilder: (context, index) {
-                final customer = customers[index];
-                final invoices = customer['invoices'] as List<dynamic>? ?? [];
-                final balance = _parseAmount(customer['total']?['balance'] ?? 0);
-
-                return Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 10,),
-                  child: Card(
-                    color: AppConfig.backgroundColor,
-                    child: ExpansionTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      backgroundColor: AppConfig.backgroundColor,
-                      title: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: MC.mist,
+      body: RefreshIndicator(
+        onRefresh: _fetchAgeingData,
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            MgmtTopBar(
+              title: 'Ageing report',
+              subtitle: 'As on ${DateHelper.displayFromDateTime(asOnDate)}',
+              sidePad: pad,
+              actions: [
+                if (filteredData != null)
+                  MgmtBarButton(
+                      icon: Icons.picture_as_pdf_outlined,
+                      tooltip: 'Open as PDF',
+                      onTap: _generateAndSharePdf),
+              ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Total outstanding', style: MT.onDark),
+                  const SizedBox(height: 2),
+                  Opacity(
+                    opacity: isLoading && apiData == null ? 0.35 : 1,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text(
-                            customer['name'] ?? 'Unknown Customer',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          // Text(
-                          //   '${customer['payment_type'] ?? ''}${customer['credit_days'] != null ? ' | ${customer['credit_days']} Days' : ''}',
-                          //   style: TextStyle(
-                          //     color: Colors.blue[700],
-                          //   ),
-                          // ),
-                          SizedBox(height: 5,),
-                          Text(
-                            'Balance ${_formatAmount(balance)}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              color: balance >= 0 ? Colors.green : Colors.red,
-                            ),
-                          ),
+                          Text('${AppState().currencyCode} ', style: MT.bigCurrency),
+                          Text(whole, style: MT.big),
+                          if (frac.isNotEmpty) Text(frac, style: MT.bigDecimals),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: Column(
-                            children: [
-                              const Divider(),
-                              ...List.generate(invoices.length, (index) {
-                                final invoice = invoices[index];
-                                return Column(
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(vertical: 8),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text(
-                                            '${_formatDisplayDate(invoice['invoice_date'])} | ${invoice['invoice_no'] ?? 'N/A'}',
-                                          ),
-                                          Column(
-                                            crossAxisAlignment: CrossAxisAlignment.end,
-                                            children: [
-                                              Text(
-                                                'Amount ${_formatAmount(_parseAmount(invoice['amount']))}',
-                                              ),
-                                              Text(
-                                                'Days ${invoice['days'] ?? 'N/A'}',
-                                                style: const TextStyle(
-                                                  color: Colors.red,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (index < invoices.length - 1) const Divider(), // 🔹 Add divider except for the last item
-                                  ],
-                                );
-                              }),
-                            ],
+                        const Icon(Icons.search_rounded, color: Colors.white70, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: customerSearchController,
+                            onChanged: (_) => applyFilters(),
+                            style: const TextStyle(color: Colors.white, fontSize: 14),
+                            cursorColor: Colors.white,
+                            decoration: const InputDecoration(
+                              hintText: 'Search customer',
+                              hintStyle: TextStyle(color: Colors.white54),
+                              border: InputBorder.none,
+                              isDense: true,
+                            ),
                           ),
                         ),
+                        if (customerSearchController.text.isNotEmpty)
+                          GestureDetector(
+                            onTap: () {
+                              customerSearchController.clear();
+                              applyFilters();
+                            },
+                            child: const Icon(Icons.close_rounded,
+                                color: Colors.white70, size: 18),
+                          ),
                       ],
                     ),
                   ),
-                );
-              },
+                ],
+              ),
             ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 18, pad, 24),
+              child: isLoading && apiData == null
+                  ? const MgmtListSkeleton(rows: 6)
+                  : errorMessage.isNotEmpty && apiData == null
+                      ? MgmtMessage(
+                          icon: Icons.cloud_off_rounded,
+                          text: errorMessage,
+                          error: true,
+                          action: 'Try again',
+                          onAction: _fetchAgeingData)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _bucketCard(),
+                            const SizedBox(height: 18),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                      _bucket == null
+                                          ? 'Customers'
+                                          : 'Customers with ${_label(_bucket!).toLowerCase()}',
+                                      style: MT.title.copyWith(fontSize: 15)),
+                                ),
+                                Text('${shown.length}', style: MT.label),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            if (shown.isEmpty)
+                              MgmtMessage(
+                                  icon: Icons.people_outline_rounded,
+                                  text: customerSearchController.text.isNotEmpty
+                                      ? 'No customer matches "${customerSearchController.text}"'
+                                      : 'Nothing outstanding')
+                            else
+                              for (var i = 0; i < shown.length; i++)
+                                _customerCard(shown[i], i),
+                          ],
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _label(String key) =>
+      _buckets.firstWhere((b) => b.$1 == key, orElse: () => (key, key)).$2;
+
+  Widget _bucketCard() {
+    final g = filteredData?['grand_totals'] as Map? ?? {};
+    final vals = [for (final b in _buckets) _parseAmount(g[b.$1])];
+    final total = vals.fold<double>(0, (a, b) => a + b);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      decoration: MD.card(radius: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('How old the balance is', style: MT.label)),
+              if (_bucket != null)
+                GestureDetector(
+                  onTap: () => setState(() => _bucket = null),
+                  child: Text('Show all', style: MT.link),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SegBar(values: vals, colors: MC.aging, height: 8),
+          const SizedBox(height: 8),
+          for (var i = 0; i < _buckets.length; i++)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() =>
+                  _bucket = _bucket == _buckets[i].$1 ? null : _buckets[i].$1),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                decoration: BoxDecoration(
+                  color: _bucket == _buckets[i].$1
+                      ? MC.tint(MC.aging[i])
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                          color: MC.aging[i], borderRadius: BorderRadius.circular(3)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_buckets[i].$2, style: MT.body)),
+                    Text(
+                        total <= 0
+                            ? ''
+                            : '${(vals[i] / total * 100).toStringAsFixed(0)}%  ',
+                        style: MT.label),
+                    Text(MF.money(vals[i], decimals: _dec),
+                        style: MT.body.copyWith(fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _customerCard(dynamic c, int index) {
+    final t = c['total'] as Map? ?? {};
+    final vals = [for (final b in _buckets) _parseAmount(t[b.$1])];
+    final balance = _parseAmount(t['balance']);
+    final invoices = c['invoices'] as List<dynamic>? ?? [];
+    final oldest = invoices.fold<int>(0, (a, inv) {
+      final d = int.tryParse('${inv['days'] ?? ''}') ?? 0;
+      return d > a ? d : a;
+    });
+    final name = (c['name'] ?? 'Unknown customer').toString();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: MD.card(radius: 16),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.fromLTRB(14, 6, 12, 6),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          leading: MgmtAvatar(name: name, index: index),
+          title: Text(name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: MT.body.copyWith(fontWeight: FontWeight.w600)),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SegBar(values: vals, colors: MC.aging, height: 5),
+                const SizedBox(height: 6),
+                Text(
+                    '${invoices.length} invoice${invoices.length == 1 ? '' : 's'}'
+                    '${oldest > 0 ? ' · oldest $oldest days' : ''}',
+                    style: MT.label.copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ),
+          trailing: Text(MF.money(balance, decimals: _dec),
+              style: MT.body.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: balance < 0 ? MC.rose : MC.text)),
+          children: [
+            const Divider(height: 1, color: MC.hairline),
+            for (final inv in invoices) _invoiceRow(inv),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _invoiceRow(dynamic inv) {
+    final days = int.tryParse('${inv['days'] ?? ''}') ?? 0;
+    final i = _buckets.indexWhere((b) => b.$1 == inv['bucket']);
+    final col = i < 0 ? MC.muted : MC.aging[i];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${inv['invoice_no'] ?? '-'}',
+                    style: MT.body.copyWith(fontSize: 13.5)),
+                const SizedBox(height: 2),
+                Text(_formatDisplayDate(inv['invoice_date']?.toString()),
+                    style: MT.label.copyWith(fontSize: 11.5)),
+              ],
+            ),
+          ),
+          MgmtTag('$days days', col),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(_formatAmount(_parseAmount(inv['unpaid'] ?? inv['amount'])),
+                  style: MT.body.copyWith(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              Text('of ${_formatAmount(_parseAmount(inv['amount']))}',
+                  style: MT.label.copyWith(fontSize: 11)),
+            ],
           ),
         ],
       ),

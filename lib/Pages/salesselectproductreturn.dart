@@ -1,3 +1,5 @@
+import 'package:mobizapp/Components/load_state.dart';
+import 'package:mobizapp/Utilities/session_guard.dart';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -102,13 +104,18 @@ class _SalesselectproductreturnState extends State<Salesselectproductreturn> {
     });
   }
 
+  String? _loadError;   // why the list could not be loaded (shown with Try again)
+
   Future<void> _fetchProducts() async {
     setState(() {
       _isLoading = true;
+      _loadError = null;
     });
 
     try {
+      await SessionGuard.ensureVan();   // the list is per van
       final productData = await fetchProducts(_currentPage);
+      if (!mounted) return;
       setState(() {
         _products.addAll(productData.data.products);
         _filteredProducts = List.from(_products);
@@ -117,10 +124,13 @@ class _SalesselectproductreturnState extends State<Salesselectproductreturn> {
       });
     } catch (e) {
       print('Error: $e');
+      if (mounted) setState(() => _loadError = LoadState.reason(e));
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -143,6 +153,7 @@ class _SalesselectproductreturnState extends State<Salesselectproductreturn> {
   Future<void> _searchProducts(String query) async {
     setState(() {
       _isLoading = true;
+      _loadError = null;
     });
 
     try {
@@ -161,10 +172,18 @@ class _SalesselectproductreturnState extends State<Salesselectproductreturn> {
       }
     } catch (e) {
       print('Error searching products: $e');
+      if (mounted) {
+        setState(() {
+          _filteredProducts = [];
+          _loadError = LoadState.reason(e);
+        });
+      }
     } finally {
-      setState(() {
-        _isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -239,7 +258,7 @@ class _SalesselectproductreturnState extends State<Salesselectproductreturn> {
           CommonWidgets.horizontalSpace(3),
         ],
       ),
-      body: _isLoading && _products.isEmpty
+      body: _isLoading && _filteredProducts.isEmpty
           ? Shimmer.fromColors(
               baseColor: AppConfig.buttonDeactiveColor.withOpacity(0.1),
               highlightColor: AppConfig.backButtonColor,
@@ -266,9 +285,20 @@ class _SalesselectproductreturnState extends State<Salesselectproductreturn> {
               ),
             )
           : _filteredProducts.isEmpty
-              ? Center(
-                  child: Text(
-                      'No products found'), // Show message when no data after loading
+              ? LoadState(
+                  error: _loadError,
+                  emptyText: _searchData.text.isNotEmpty
+                      ? 'No products match "${_searchData.text}"'
+                      : 'No products found',
+                  onRetry: () {
+                    if (_searchData.text.isNotEmpty) {
+                      _searchProducts(_searchData.text);
+                    } else {
+                      _currentPage = 1;
+                      _products.clear();
+                      _fetchProducts();
+                    }
+                  },
                 )
               : ListView.builder(
                   controller: _scrollController,

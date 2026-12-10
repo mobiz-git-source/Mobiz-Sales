@@ -94,6 +94,8 @@ import 'Pages/store/StorePage.dart';
 import 'Pages/van_transfer.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobizapp/Utilities/auth_client.dart';
+import 'package:mobizapp/Utilities/api_log.dart';
+import 'package:mobizapp/Utilities/rest_ds.dart';
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
 FlutterLocalNotificationsPlugin();
@@ -237,6 +239,7 @@ Future<void> _appMain() async {
   print("Code: ${AppState().minor}");
 
 await TokenStore.load();
+  await ApiLog.init(RestDatasource().BASE_URL);   // connection log (see api_log.dart)
   await AppAccess.restore();
 
   AuthClient.onSessionExpired = () {
@@ -332,7 +335,16 @@ class _MyAppState extends State<MyApp> {
           navigatorKey: navigatorKey,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+            // (2026-12-10) the management dashboard's palette for every screen
+            colorScheme: ColorScheme.fromSeed(
+                seedColor: const Color(0xFF5A4FF0), primary: const Color(0xFF5A4FF0)),
+            scaffoldBackgroundColor: Colors.white,
+            appBarTheme: const AppBarTheme(
+              backgroundColor: Color(0xFF1A1833),
+              foregroundColor: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              iconTheme: IconThemeData(color: Colors.white),
+            ),
             useMaterial3: true,
           ),
       builder: (context, widget) {

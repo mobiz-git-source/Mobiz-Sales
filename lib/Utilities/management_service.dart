@@ -143,4 +143,39 @@ class ManagementService {
   /// One customer's open items.
   static Future<CustomerDues> customerDues(int customerId) async =>
       CustomerDues.fromJson(await _get('management/receivables/$customerId', const {}));
+
+  /// (2026-12-10) the rows behind a "Waiting on you" item without a screen of its own.
+  static Future<AttentionList> attentionList(String kind) async =>
+      AttentionList.fromJson(await _get('management/attention/$kind', const {}));
+
+  /// (2026-12-10) pending bill type / credit limit changes.
+  static Future<CreditRequests> creditRequests() async =>
+      CreditRequests.fromJson(await _get('management/credit-requests', const {}));
+
+  /// (2026-12-10) approve or reject one (a reason is needed to reject).
+  /// Returns the server's message; throws [ManagementException] with the reason when refused.
+  static Future<String> decideCredit(int id, bool approve, {String? remarks}) async {
+    final uri = Uri.parse(
+        '${RestDatasource().BASE_URL}/api/management/credit-requests/$id/${approve ? 'approve' : 'reject'}');
+    final http.Response res;
+    try {
+      res = await http.post(uri,
+          headers: const {'Accept': 'application/json', 'Content-Type': 'application/json'},
+          body: jsonEncode({'remarks': remarks ?? ''}));
+    } catch (_) {
+      throw const ManagementException('No internet connection');
+    }
+    Map<String, dynamic> body = {};
+    try {
+      final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+      if (decoded is Map) body = Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    final msgs = body['messages'];
+    final msg = (msgs is List && msgs.isNotEmpty) ? msgs.first.toString() : null;
+    if (res.statusCode != 200 || body['success'] == false) {
+      throw ManagementException(msg ?? 'Could not save the decision', res.statusCode);
+    }
+    final data = body['data'];
+    return (data is Map ? data['message']?.toString() : null) ?? (approve ? 'Approved' : 'Rejected');
+  }
 }

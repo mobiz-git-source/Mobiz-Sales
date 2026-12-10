@@ -19,6 +19,14 @@ class SessionGuard {
     return _inFlight ??= _fetch().whenComplete(() => _inFlight = null);
   }
 
+  /// True when AppState has a store and a van (the product lists are read
+  /// per van: van_id=null gave an empty list, "No products found").
+  static Future<bool> ensureVan() async {
+    if (AppState().storeId != null && AppState().vanId != null) return true;
+    await (_inFlight ??= _fetch().whenComplete(() => _inFlight = null));
+    return AppState().storeId != null && AppState().vanId != null;
+  }
+
   static Future<bool> _fetch() async {
     if (AppState().userId == null) return false;
     try {

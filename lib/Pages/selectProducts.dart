@@ -1,3 +1,5 @@
+import 'package:mobizapp/Components/load_state.dart';
+import 'package:mobizapp/Utilities/session_guard.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
@@ -29,6 +31,7 @@ class _SelectProductsScreenState extends State<SelectProductsScreen> {
   List<Product> filteredProducts = [];
   int currentPage = 1;
   bool isLoading = false;
+  String? _loadError;   // why the list could not be loaded (shown with Try again)
   bool _hasMore = true;
   bool _search = true;
   final TextEditingController _searchData = TextEditingController();
@@ -65,22 +68,29 @@ class _SelectProductsScreenState extends State<SelectProductsScreen> {
   Future<void> _fetchProducts() async {
     setState(() {
       isLoading = true;
+      _loadError = null;
     });
 
     try {
+      // the list is per van: without it the server sends nothing back
+      await SessionGuard.ensureVan();
       final productData = await fetchProducts(currentPage);
+      if (!mounted) return;
       setState(() {
         _products.addAll(productData.data.products);
-        filteredProducts = List.from(_products);
+        if (!_isSearching) filteredProducts = List.from(_products);
         currentPage++;
         _hasMore = currentPage <= productData.data.lastPage;
       });
     } catch (e) {
       print('Error: $e');
+      if (mounted) setState(() => _loadError = LoadState.reason(e));
     } finally {
-      setState(() {
-        isLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
   void _onSearchChanged(String query) {
@@ -111,6 +121,9 @@ class _SelectProductsScreenState extends State<SelectProductsScreen> {
       final response = await http.get(Uri.parse(
           '${RestDatasource().BASE_URL}/api/get_product_with_van_stock_for_search?store_id=${AppState().storeId}&value=$query'));
 
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
       if (_isSearching && response.statusCode == 200) {
         print(query);
         final data = jsonDecode(response.body);
@@ -121,11 +134,18 @@ class _SelectProductsScreenState extends State<SelectProductsScreen> {
         if (mounted && query == _searchData.text) {
           setState(() {
             filteredProducts = fetchedProducts;
+            _loadError = null;
           });
         }
       }
     } catch (e) {
       print('Error fetching search results: $e');
+      if (mounted && query == _searchData.text) {
+        setState(() {
+          filteredProducts = [];
+          _loadError = LoadState.reason(e);
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -202,7 +222,7 @@ class _SelectProductsScreenState extends State<SelectProductsScreen> {
           CommonWidgets.horizontalSpace(3),
         ],
       ),
-      body: isLoading && _products.isEmpty
+      body: isLoading && filteredProducts.isEmpty
           ? Shimmer.fromColors(
               baseColor: AppConfig.buttonDeactiveColor.withOpacity(0.1),
               highlightColor: AppConfig.backButtonColor,
@@ -228,10 +248,23 @@ class _SelectProductsScreenState extends State<SelectProductsScreen> {
                 ),
               ),
             )
-          : _products.isEmpty
-              ? Center(
-                  child: Text(
-                      'No products found'), // Show message when no data after loading
+          // (was: "No products found" whenever the first page had failed, even
+          // with search results; a failed call now says why, with Try again)
+          : filteredProducts.isEmpty
+              ? LoadState(
+                  error: _loadError,
+                  emptyText: _isSearching && _searchData.text.isNotEmpty
+                      ? 'No products match "${_searchData.text}"'
+                      : 'No products found',
+                  onRetry: () {
+                    if (_isSearching && _searchData.text.isNotEmpty) {
+                      _filterProducts(_searchData.text);
+                    } else {
+                      currentPage = 1;
+                      _products.clear();
+                      _fetchProducts();
+                    }
+                  },
                 )
               : ListView.builder(
                   controller: _scrollController,

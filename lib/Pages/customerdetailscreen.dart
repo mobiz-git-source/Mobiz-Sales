@@ -871,6 +871,7 @@ String? code;
             case 'TotalSales':
               Navigator.pushNamed(context, TotalSales.routeName, arguments: {
                 'id': id,
+                'name': name,
               });
               break;
                   case 'Customerorderdetail':
