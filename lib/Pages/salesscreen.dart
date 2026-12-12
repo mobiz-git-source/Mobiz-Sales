@@ -581,7 +581,7 @@ double calculateTax() {
             style: ButtonStyle(
               shape: WidgetStateProperty.all<RoundedRectangleBorder>(
                 RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7.0),
+                  borderRadius: BorderRadius.circular(12.0),
                 ),
               ),
               backgroundColor: WidgetStateProperty.all(
@@ -635,13 +635,13 @@ double calculateTax() {
                                     child: Container(
                                       decoration: BoxDecoration(
                                           border:
-                                              Border.all(color: Colors.black),
+                                              Border.all(color: AppConfig.colorPrimary),
                                           color: (_ifVat == 1)
                                               ? AppConfig.colorPrimary
                                               : AppConfig.backButtonColor,
                                           borderRadius: const BorderRadius.only(
-                                              topLeft: Radius.circular(3),
-                                              bottomLeft: Radius.circular(3))),
+                                              topLeft: Radius.circular(8),
+                                              bottomLeft: Radius.circular(8))),
                                       width:
                                           SizeConfig.blockSizeHorizontal * 13,
                                       height: SizeConfig.blockSizeVertical * 3,
@@ -673,13 +673,13 @@ double calculateTax() {
                                     child: Container(
                                       decoration: BoxDecoration(
                                           border:
-                                              Border.all(color: Colors.black),
+                                              Border.all(color: AppConfig.colorPrimary),
                                           color: (_ifVat == 0)
                                               ? AppConfig.colorPrimary
                                               : AppConfig.backButtonColor,
                                           borderRadius: const BorderRadius.only(
-                                              topRight: Radius.circular(3),
-                                              bottomRight: Radius.circular(3))),
+                                              topRight: Radius.circular(8),
+                                              bottomRight: Radius.circular(8))),
                                       width:
                                           SizeConfig.blockSizeHorizontal * 13,
                                       height: SizeConfig.blockSizeVertical * 3,
@@ -732,19 +732,20 @@ double calculateTax() {
                                   });
                                   showProductDetailsDialog(context, product);
                                 },
+                          // (2026-12-12) white tile with a hairline, as the other new screens
                           child: Card(
-                            elevation: 1,
+                            elevation: 0,
+                            color: Colors.white,
+                            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: const BorderSide(color: Color(0xFFE8E8EF)),
+                            ),
                             child: Container(
-                              padding: const EdgeInsets.all(5),
+                              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
                               width: SizeConfig.blockSizeHorizontal * 90,
-                              decoration: BoxDecoration(
-                                color: AppConfig.backgroundColor,
-                                border: Border.all(
-                                  color: AppConfig.buttonDeactiveColor
-                                      .withOpacity(0.5),
-                                ),
-                                borderRadius:
-                                    const BorderRadius.all(Radius.circular(10)),
+                              decoration: const BoxDecoration(
+                                color: Colors.transparent,
                               ),
                               child: Column(
                                 children: [
@@ -861,11 +862,12 @@ double calculateTax() {
                               },
                               child: Container(
                                 width: MediaQuery.of(context).size.width * 0.67,
+                                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
                                 decoration: BoxDecoration(
-                                  border: Border.all(
-                                      color: AppConfig.buttonDeactiveColor),
+                                  color: const Color(0xFFF4F5F9),
+                                  border: Border.all(color: const Color(0xFFE8E8EF)),
                                   borderRadius: const BorderRadius.all(
-                                      Radius.circular(5)),
+                                      Radius.circular(10)),
                                 ),
                                 child: Center(
                                   child: Text(
@@ -901,13 +903,13 @@ double calculateTax() {
                                     child: Container(
                                       decoration: BoxDecoration(
                                           border:
-                                              Border.all(color: Colors.black),
+                                              Border.all(color: AppConfig.colorPrimary),
                                           color: (!_isPercentage)
                                               ? AppConfig.colorPrimary
                                               : AppConfig.backButtonColor,
                                           borderRadius: const BorderRadius.only(
-                                              topLeft: Radius.circular(3),
-                                              bottomLeft: Radius.circular(3))),
+                                              topLeft: Radius.circular(8),
+                                              bottomLeft: Radius.circular(8))),
                                       width:
                                           SizeConfig.blockSizeHorizontal * 24,
                                       height: SizeConfig.blockSizeVertical * 3,
@@ -932,13 +934,13 @@ double calculateTax() {
                                     child: Container(
                                       decoration: BoxDecoration(
                                           border:
-                                              Border.all(color: Colors.black),
+                                              Border.all(color: AppConfig.colorPrimary),
                                           color: (_isPercentage)
                                               ? AppConfig.colorPrimary
                                               : AppConfig.backButtonColor,
                                           borderRadius: const BorderRadius.only(
-                                              topRight: Radius.circular(3),
-                                              bottomRight: Radius.circular(3))),
+                                              topRight: Radius.circular(8),
+                                              bottomRight: Radius.circular(8))),
                                       width:
                                           SizeConfig.blockSizeHorizontal * 24,
                                       height: SizeConfig.blockSizeVertical * 3,

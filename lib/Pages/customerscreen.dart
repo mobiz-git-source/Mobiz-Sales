@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:mobizapp/confg/brand.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
 import 'package:mobizapp/Models/appstate.dart';
@@ -308,115 +309,107 @@ bool _initDone = false;
   getCustomerDetails();
 }
       },
-      child: Card(
-        elevation: 3,
-        margin: const EdgeInsets.symmetric(vertical: 2, horizontal: 0),
-        child: Container(
-          width: SizeConfig.blockSizeHorizontal * 90,
-          decoration: const BoxDecoration(
-            color: AppConfig.backgroundColor,
-            borderRadius: BorderRadius.all(Radius.circular(10)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(5.0),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(15.0),
-         // AFTER
-                child: (data.img != null && data.img!.isNotEmpty)
-    ? Image.network(
-        '${RestDatasource().Product_URL}/uploads/customer/${data.img}',
-        fit: BoxFit.cover,
-        filterQuality: FilterQuality.high,
-        errorBuilder: (context, error, stackTrace) {
-          return Image.network(
-            '${RestDatasource().BASE_URL}/uploads/customer/${data.img}',
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.high,
-            errorBuilder: (context, error, stackTrace) {
-              return Image.asset('Assets/Images/no_image.jpg', fit: BoxFit.cover);
-            },
-          );
-        },
-      )
-    : Image.asset('Assets/Images/no_image.jpg', fit: BoxFit.cover),
+      // (2026-12-12) white tile, round photo or initials, name, code and terms
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+        decoration: Brand.tile(radius: 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _avatar(data),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    data.name ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Brand.text,
+                        height: 1.25),
                   ),
-                ),
-                CommonWidgets.horizontalSpace(3),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: SizeConfig.blockSizeHorizontal * 80,
-                      child: Text(
-                        (data.name ?? '').toUpperCase(),
-                        style: TextStyle(
-                            fontSize: AppConfig.paragraphSize,
-                            fontWeight: AppConfig.headLineWeight),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    if ((data.code ?? '').toString().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text('${data.code}',
+                            style: const TextStyle(
+                                fontSize: 12.5, color: Brand.muted)),
                       ),
-                    ),
-                    SizedBox(
-                      width: SizeConfig.blockSizeHorizontal * 70,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: SizeConfig.blockSizeHorizontal * 60,
-                            child: Text(
-                              'Address:${data.address ?? ''}',
-                              style: TextStyle(
-                                  fontSize: AppConfig.textCaption3Size),
-                            ),
-                          ),
-                          const Spacer(),
-                          GestureDetector(
-                            onTap: _openMapScreen,
-                            child: Image.asset(
-                              'Assets/Images/vecteezy_google-maps-icon_16716478.png',
-                              fit: BoxFit.cover,
-                              height: 18,
-                            ),
-                          )
-                        ],
-                      ),
-                    ),
+                    BillModeChip(data.paymentTerms?.toString()),
+                  ]),
+                  if ((data.address ?? '').toString().trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
                     Text(
-                      'Contact:${data.contactNumber}',
-                      style: TextStyle(fontSize: AppConfig.textCaption3Size),
-                    ),
-                    Visibility(
-                      visible: showFields,
-                      child: Column(
-                        children: [
-                          SizedBox(
-                            width: SizeConfig.blockSizeHorizontal * 72,
-                            child: Text(
-                              'Building: ${data.building ?? 'N/A'}',
-                              style: TextStyle(
-                                  fontSize: AppConfig.textCaption3Size),
-                            ),
-                          ),
-                          SizedBox(
-                            width: SizeConfig.blockSizeHorizontal * 72,
-                            child: Text(
-                              'Flat Number: ${data.flatNo ?? 'N/A'}',
-                              style: TextStyle(
-                                  fontSize: AppConfig.textCaption3Size),
-                            ),
-                          ),
-                        ],
-                      ),
+                      '${data.address}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: Brand.muted),
                     ),
                   ],
-                ),
-              ],
+                  if ((data.contactNumber ?? '').toString().trim().isNotEmpty)
+                    Text(
+                      '${data.contactNumber}',
+                      style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                    ),
+                  if (showFields)
+                    Text(
+                      'Building: ${data.building ?? 'N/A'}  ·  Flat: ${data.flatNo ?? 'N/A'}',
+                      style: const TextStyle(fontSize: 12.5, color: Brand.muted),
+                    ),
+                ],
+              ),
             ),
-          ),
+            IconButton(
+              tooltip: 'Directions',
+              onPressed: _openMapScreen,
+              icon: const Icon(Icons.near_me_rounded, color: Brand.accent, size: 22),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _avatar(Data data) {
+    final name = (data.name ?? '').trim();
+    final initials = name.isEmpty
+        ? '?'
+        : name
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty && RegExp(r'[A-Za-z0-9]').hasMatch(w[0]))
+            .take(2)
+            .map((w) => w[0].toUpperCase())
+            .join();
+    final fallback = Container(
+      color: const Color(0xFFECEBFD),
+      alignment: Alignment.center,
+      child: Text(initials.isEmpty ? '?' : initials,
+          style: const TextStyle(
+              color: Brand.ink, fontWeight: FontWeight.w700, fontSize: 15)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        width: 46,
+        height: 46,
+        child: (data.img != null && data.img!.isNotEmpty && data.img != 'defalut.jpg')
+            ? Image.network(
+                '${RestDatasource().Product_URL}/uploads/customer/${data.img}',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => Image.network(
+                  '${RestDatasource().BASE_URL}/uploads/customer/${data.img}',
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => fallback,
+                ),
+              )
+            : fallback,
       ),
     );
   }

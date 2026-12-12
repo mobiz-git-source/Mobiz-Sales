@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:mobizapp/Pages/store/StorePage.dart';
 import 'package:mobizapp/Utilities/app_access.dart';
 import 'package:mobizapp/confg/appconfig.dart';
+import 'package:mobizapp/confg/brand.dart';
 import 'package:mobizapp/DashBoardScreen.dart';
 
 import '../Components/commonwidgets.dart';
@@ -42,7 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   String? _error; // shown under the fields
 
-  static const _ink = Color(0xFF1A1833);
+  static const _ink = Brand.ink;
 
   @override
   void initState() {
@@ -91,7 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
   InputDecoration _field(String label, IconData icon, {Widget? suffix}) =>
       InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF5A4FF0)),
+        prefixIcon: Icon(icon, size: 20, color: Brand.ink),
         suffixIcon: suffix,
         filled: true,
         fillColor: const Color(0xFFF4F5F9),
@@ -106,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
         focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
             borderSide:
-                const BorderSide(color: AppConfig.colorPrimary, width: 1.6)),
+                const BorderSide(color: Brand.accent, width: 1.6)),
       );
 
   @override
@@ -120,20 +121,27 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: Colors.white,
       body: Stack(
         children: [
-          // dark brand band behind the card
+          // (2026-12-12) the ERP side menu's purple behind the logo, with thin rings
+          // around it, two arcs, a faint line chart and dot grids
           Container(
             height: topH + mq.padding.top,
+            clipBehavior: Clip.antiAlias,
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [_ink, Color(0xFF3A3399)],   // ink to indigo (AppConfig.colorPrimary is ink now)
-              ),
+              gradient: Brand.gradient,
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(top: mq.padding.top),
+              child: SizedBox(
+                height: topH * 0.62,
+                width: double.infinity,
+                child: const BrandDecor(centered: true),
+              ),
             ),
           ),
           SafeArea(
-            child: Center(
+            child: Align(
+              alignment: Alignment.topCenter,
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
                 child: ConstrainedBox(
@@ -141,38 +149,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          // (2026-12-10) the logo sits on the dark band in white,
-                          // without a tile behind it
-                          SizedBox(
-                            width: 48,
-                            height: 48,
-                            child: ColorFiltered(
-                              colorFilter: const ColorFilter.mode(
-                                  Colors.white, BlendMode.srcIn),
-                              child: Image.asset('Assets/Images/logo.png',
-                                  fit: BoxFit.contain),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          const Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Mobiz',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w700,
-                                      height: 1.1)),
-                              Text('Sales',
-                                  style: TextStyle(
-                                      color: Colors.white70, fontSize: 15)),
-                            ],
-                          ),
-                        ],
+                      // (2026-12-12) the original Mobiz logo, small: red mark,
+                      // light grey wordmark
+                      SizedBox(
+                        height: topH * 0.62 - 24,
+                        child: Center(
+                          child: Image.asset('Assets/Images/mobiz_logo_dark.png',
+                              width: 112, fit: BoxFit.contain),
+                        ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 4),
                       Container(
                         padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
                         decoration: BoxDecoration(
@@ -180,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           borderRadius: BorderRadius.circular(24),
                           boxShadow: const [
                             BoxShadow(
-                                color: Color(0x1A1A1833),
+                                color: Color(0x1A1E1B4B),
                                 blurRadius: 30,
                                 offset: Offset(0, 12)),
                           ],
@@ -247,7 +233,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   children: [
                                     Checkbox(
                                       value: _remember,
-                                      activeColor: AppConfig.colorPrimary,
+                                      activeColor: Brand.accent,
                                       visualDensity: VisualDensity.compact,
                                       onChanged: (v) =>
                                           setState(() => _remember = v ?? false),
@@ -291,9 +277,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 child: FilledButton(
                                   onPressed: _busy ? null : _submit,
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppConfig.colorPrimary,
+                                    backgroundColor: Brand.ink,
                                     disabledBackgroundColor:
-                                        AppConfig.colorPrimary.withOpacity(0.6),
+                                        Brand.ink.withOpacity(0.6),
                                     shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(14)),
                                   ),
@@ -320,6 +306,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: TextStyle(
                                 fontSize: 12.5, color: Colors.grey.shade600)),
                       ),
+                      if ((AppState().appVersion ?? '').isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Center(
+                            child: Text('Version ${AppState().appVersion}',
+                                style: const TextStyle(
+                                    fontSize: 11.5, color: Brand.muted)),
+                          ),
+                        ),
                     ],
                   ),
                 ),

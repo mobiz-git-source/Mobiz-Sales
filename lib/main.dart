@@ -4,6 +4,9 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:mobizapp/confg/brand.dart';
+import 'package:mobizapp/Components/net_banner.dart';
+import 'package:mobizapp/Pages/MaterialRequest/material_request.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:mobizapp/InvoiceApproval/push_router.dart';
@@ -335,16 +338,54 @@ class _MyAppState extends State<MyApp> {
           navigatorKey: navigatorKey,
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
-            // (2026-12-10) the management dashboard's palette for every screen
+            // (2026-12-12) the ERP side menu's deep purple for tops, buttons and icons;
+            // the brighter purple for links and focus
             colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF5A4FF0), primary: const Color(0xFF5A4FF0)),
+                seedColor: Brand.ink, primary: Brand.ink, secondary: Brand.accent),
             scaffoldBackgroundColor: Colors.white,
+            iconTheme: const IconThemeData(color: Brand.ink),
             appBarTheme: const AppBarTheme(
-              backgroundColor: Color(0xFF1A1833),
+              backgroundColor: Brand.ink,
               foregroundColor: Colors.white,
               surfaceTintColor: Colors.transparent,
               iconTheme: IconThemeData(color: Colors.white),
+              actionsIconTheme: IconThemeData(color: Colors.white),
             ),
+            elevatedButtonTheme: ElevatedButtonThemeData(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Brand.ink,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            filledButtonTheme: FilledButtonThemeData(
+              style: FilledButton.styleFrom(
+                backgroundColor: Brand.ink,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            outlinedButtonTheme: OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Brand.ink,
+                side: const BorderSide(color: Brand.line),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(foregroundColor: Brand.accent),
+            ),
+            floatingActionButtonTheme: const FloatingActionButtonThemeData(
+              backgroundColor: Brand.ink, foregroundColor: Colors.white),
+            inputDecorationTheme: InputDecorationTheme(
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Brand.accent, width: 1.5),
+              ),
+              floatingLabelStyle: const TextStyle(color: Brand.accent),
+            ),
+            progressIndicatorTheme: const ProgressIndicatorThemeData(color: Brand.accent),
             useMaterial3: true,
           ),
       builder: (context, widget) {
@@ -356,13 +397,16 @@ class _MyAppState extends State<MyApp> {
                   maxScaleFactor: 1.15,
                 ),
               ),
-              child: widget!,
+              // (2026-12-12) the "No network" / "Back online" bar over every screen
+              child: NetBanner(child: widget!),
             );
           },
           initialRoute: SplashScreen.routeName,
           routes: {
             // '/': (context) => Home(),
             LoginScreen.routeName: (context) => const LoginScreen(),
+            // (2026-12-12) production staff: raw materials for production orders
+            MaterialRequestScreen.routeName: (context) => const MaterialRequestScreen(),
             Driver_PaymentCollectionScreen.routeName: (context) =>
                 Driver_PaymentCollectionScreen(),
             TotalSales.routeName: (context) => const TotalSales(),

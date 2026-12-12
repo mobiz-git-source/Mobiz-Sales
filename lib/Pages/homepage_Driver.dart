@@ -130,6 +130,8 @@ void initState() {
         return Icons.insert_drive_file_rounded;
       case 'menu_book':
         return Icons.menu_book;
+      case 'assignment': // (2026-12-12) Material Request
+        return Icons.assignment_rounded;
       default:
         return Icons.help;
     }
@@ -538,30 +540,27 @@ void initState() {
         height: SizeConfig.blockSizeVertical * 12.5,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFE8E8EF)),
           boxShadow: const [
-            BoxShadow(color: Color(0x0F1A1833), blurRadius: 18, offset: Offset(0, 6)),
+            BoxShadow(color: Color(0x0D1E1B4B), blurRadius: 8, offset: Offset(0, 2)),
           ],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: const Color(0xFF5A4FF0).withOpacity(0.10),
-                borderRadius: BorderRadius.circular(14),
-              ),
+            SizedBox(
+              // (2026-12-12) icon straight on the white tile, no inner square
+              width: 40,
+              height: 40,
               child: icon != null
-                  ? Icon(icon, color: const Color(0xFF5A4FF0), size: 24)
+                  ? Icon(icon, color: const Color(0xFF1E1B4B), size: 28)
                   : (image != null
                       ? Padding(
-                          padding: const EdgeInsets.all(11),
+                          padding: const EdgeInsets.all(6),
                           child: Image.asset(image,
-                              fit: BoxFit.contain, color: const Color(0xFF5A4FF0)))
+                              fit: BoxFit.contain, color: const Color(0xFF1E1B4B)))
                       : const SizedBox.shrink()),
             ),
             const SizedBox(height: 8),

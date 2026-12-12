@@ -6,21 +6,21 @@ class AppConfig {
 
   static const appVersion = "0.1.1";
   static const Map<int, Color> colorTheme = {
-    50: Color.fromRGBO(90, 79, 240, .1),
-    100: Color.fromRGBO(90, 79, 240, .2),
-    200: Color.fromRGBO(90, 79, 240, .3),
-    300: Color.fromRGBO(90, 79, 240, .4),
-    400: Color.fromRGBO(90, 79, 240, .5),
-    500: Color.fromRGBO(90, 79, 240, .6),
-    600: Color.fromRGBO(90, 79, 240, .7),
-    700: Color.fromRGBO(90, 79, 240, .8),
-    800: Color.fromRGBO(90, 79, 240, .9),
-    900: Color.fromRGBO(90, 79, 240, 1),
+    50: Color.fromRGBO(30, 27, 75, .1),
+    100: Color.fromRGBO(30, 27, 75, .2),
+    200: Color.fromRGBO(30, 27, 75, .3),
+    300: Color.fromRGBO(30, 27, 75, .4),
+    400: Color.fromRGBO(30, 27, 75, .5),
+    500: Color.fromRGBO(30, 27, 75, .6),
+    600: Color.fromRGBO(30, 27, 75, .7),
+    700: Color.fromRGBO(30, 27, 75, .8),
+    800: Color.fromRGBO(30, 27, 75, .9),
+    900: Color.fromRGBO(30, 27, 75, 1),
   };
 
-  // (2026-12-10) one palette for the whole app, the management dashboard's: deep ink tops, indigo accents
-  // (was 0xFF4B49AC: invoice approval / notifications / side menu did not match the dashboard)
-  static const Color colorPrimary = Color(0xFF1A1833); // was Color(0xFF4B49AC)
+  // (2026-12-12) one palette for the whole app, the ERP side menu's: deep purple #1E1B4B for top bars, buttons and
+  // icons (was 0xFF1A1833 near-black, before that 0xFF4B49AC)
+  static const Color colorPrimary = Color(0xFF1E1B4B);
 
   static const Color colorSuccess = Color(0xFF63BD99);
 
@@ -94,11 +94,11 @@ class AppConfig {
   static var textLabelWeight = FontWeight.w600;
   static var textFontFamily = "opensans";
 
-  static Color textColorPrimary = Color(0xFF5A4FF0); // was 0xFF744286 (purple)
+  static Color textColorPrimary = Color(0xFF1E1B4B); // ERP side-menu purple (was 0xFF5A4FF0)
   static Color textColorBasic = Color(0xFF222B45);
   static Color textColorHint = Color(0xFF8F9BB3);
   static Color textColorDisabled = textColorHint;
-  static Color dashboardIconsColor = Color(0xFF5A4FF0); // was 0xFF815492 (purple)
+  static Color dashboardIconsColor = Color(0xFF1E1B4B); // ERP side-menu purple (was 0xFF5A4FF0)
 
   //// Icons
   var iconSizeSmall = SizeConfig.safeBlockVertical! * 3;

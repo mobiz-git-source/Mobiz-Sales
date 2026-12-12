@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_log.dart';
+import 'net_status.dart';
 
 class TokenStore {
   static String? token;
@@ -62,10 +64,52 @@ class AuthClient extends http.BaseClient {
   /// Every call of the app passes here: problems go to the connection log
   /// (ApiLog) so an empty screen can be traced. A GET that gets no answer in
   /// 60 seconds fails (it used to wait for ever, with the screen loading).
+  ///
+  /// (2026-12-12) A loading call (GET) that cannot reach the server is tried
+  /// again on its own (after 2, 5, 10, 15, 15 s, or as soon as the server answers)
+  /// while the "No network" bar shows (NetStatus / NetBanner). Saves (POST and
+  /// the rest) are never sent twice: the bar says "Not saved" instead.
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final isGet = request.method == 'GET' && request is http.Request;
+    if (!isGet) return _sendLogged(request, last: true);
+    const waits = [2, 5, 10, 15, 15];
+    var timeouts = 0;
+    for (var attempt = 0;; attempt++) {
+      final last = attempt >= waits.length || timeouts >= 1;
+      final copy = attempt == 0 ? request : _copy(request as http.Request);
+      try {
+        final res = await _sendLogged(copy, last: last);
+        if (!last && NetStatus.isServerDown(res.statusCode)) {
+          NetStatus.failed(request.url);
+          await res.stream.drain<void>().catchError((_) {});
+          await NetStatus.wait(Duration(seconds: waits[attempt]));
+          continue;
+        }
+        return res;
+      } catch (e) {
+        if (last || ApiLog.kindOf(e) == 'other') rethrow;
+        if (e is TimeoutException) timeouts++;
+        await NetStatus.wait(Duration(seconds: waits[attempt]));
+      }
+    }
+  }
+
+  /// a call that saves something the user entered (not the app's own log)
+  static bool _isSave(http.BaseRequest r) =>
+      r.method != 'GET' && !r.url.path.contains('/api/app-log');
+
+  static http.Request _copy(http.Request r) => http.Request(r.method, r.url)
+    ..headers.addAll(r.headers)
+    ..followRedirects = r.followRedirects
+    ..maxRedirects = r.maxRedirects
+    ..persistentConnection = r.persistentConnection
+    ..bodyBytes = r.bodyBytes;
+
+  Future<http.StreamedResponse> _sendLogged(http.BaseRequest request,
+      {required bool last}) async {
     final sw = Stopwatch()..start();
-    ApiLog.checkParams(request.method, request.url);
+    if (last) ApiLog.checkParams(request.method, request.url);
     try {
       var future = _send(request);
       if (request.method == 'GET') {
@@ -73,7 +117,12 @@ class AuthClient extends http.BaseClient {
       }
       final res = await future;
       final ms = sw.elapsedMilliseconds;
-      if (res.statusCode >= 400) {
+      if (NetStatus.isServerDown(res.statusCode)) {
+        NetStatus.failed(request.url, save: _isSave(request));
+      } else {
+        NetStatus.ok();
+      }
+      if (res.statusCode >= 400 && (last || !NetStatus.isServerDown(res.statusCode))) {
         ApiLog.add(
           kind: (res.statusCode == 401 || res.statusCode == 403)
               ? 'auth'
@@ -96,13 +145,20 @@ class AuthClient extends http.BaseClient {
       }
       return res;
     } catch (e) {
-      ApiLog.add(
-        kind: ApiLog.kindOf(e),
-        method: request.method,
-        url: request.url,
-        ms: sw.elapsedMilliseconds,
-        message: '${e.runtimeType}: $e',
-      );
+      final kind = ApiLog.kindOf(e);
+      if (kind == 'network' || kind == 'timeout') {
+        NetStatus.failed(request.url, save: _isSave(request));
+      }
+      // a loading call that will be tried again is logged only when it gives up
+      if (last || kind == 'other') {
+        ApiLog.add(
+          kind: kind,
+          method: request.method,
+          url: request.url,
+          ms: sw.elapsedMilliseconds,
+          message: '${e.runtimeType}: $e',
+        );
+      }
       rethrow;
     }
   }

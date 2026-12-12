@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:mobizapp/confg/brand.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
@@ -115,6 +116,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   double amountCollected = 0.0;
   double totalSale = 0.0;
   StoreDetail? storeDetail;
+  String? _vanName; // (2026-12-12) shown under the company name
+  String? _routeName;
   // NEW: unread notification count for the bell badge. No API field for this
   // exists yet in the code you shared, so it defaults to 0 (badge hidden).
   // Wire this to the real unread-count from your notifications API when ready.
@@ -269,7 +272,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> fetchStoreDetail() async {
     final url = Uri.parse(
-        "${RestDatasource().BASE_URL}/api/get_store_detail?store_id=${AppState().storeId}");
+        "${RestDatasource().BASE_URL}/api/get_store_detail?store_id=${AppState().storeId}"
+        "&van_id=${AppState().vanId ?? ''}&route_id=${AppState().routeId ?? ''}");
 
     try {
       final response = await http.get(url);
@@ -294,6 +298,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
           setState(() {
             storeDetail = detail;
+            _vanName = jsonData['van_name']?.toString();
+            _routeName = jsonData['route_name']?.toString();
             isLoading = false;
           });
         } else {
@@ -487,6 +493,8 @@ if (showApproval) {
         return Icons.request_quote;
           case 'fact_check':
         return Icons.fact_check;
+      case 'assignment': // (2026-12-12) Material Request
+        return Icons.assignment_rounded;
       case 'warehouse':                    // NEW
         return Icons.warehouse;
       default:
@@ -614,26 +622,19 @@ if (showApproval) {
   // ── NEW: gradient header (menu / title / bell built in) + single merged white card ──
   Widget _buildDashboardHeader() {
     return Column(children: [
+      // (2026-12-12) the ERP side menu's purple with thin rings, a line chart and a
+      // dot grid drawn over it (no background photo)
       Container(
         width: double.infinity,
+        decoration: const BoxDecoration(gradient: Brand.gradient),
+        child: Stack(children: [
+        const Positioned.fill(child: BrandDecor()),
+        Padding(
         padding: EdgeInsets.fromLTRB(
           20,
           MediaQuery.of(context).padding.top + 8,
           20,
           40,
-        ),
-        decoration: BoxDecoration(
-          // NEW: brand-color base + background image with a dark
-          // overlay so the white text/icons stay readable
-          color: _brandColor,
-          image: DecorationImage(
-            image: const AssetImage('Assets/Images/dashboard_bg.png'),
-            fit: BoxFit.cover,
-            colorFilter: ColorFilter.mode(
-              _brandColor.withOpacity(0.55),
-              BlendMode.darken,
-            ),
-          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -704,17 +705,36 @@ if (showApproval) {
           titleSize = 16;
         }
 
-                return Text(
-          companyName,
-          maxLines: 3,
-          softWrap: true,
-          textAlign: TextAlign.left,
-          style: AppConfig.pageTitleStyle.copyWith(
-            color: Colors.white,
-            fontSize: titleSize,
-            height: 1.15,
-            fontWeight: FontWeight.w400,
-          ),
+        final sub = [
+          if ((_vanName ?? '').isNotEmpty) _vanName!,
+          if ((_routeName ?? '').isNotEmpty) 'Route ${_routeName!}',
+        ].join('  ·  ');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              companyName,
+              maxLines: 3,
+              softWrap: true,
+              textAlign: TextAlign.left,
+              style: AppConfig.pageTitleStyle.copyWith(
+                color: Colors.white,
+                fontSize: titleSize,
+                height: 1.15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (sub.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Brand.subOnDark, fontSize: 12.5, fontWeight: FontWeight.w500)),
+              ),
+          ],
         );
       },
     ),
@@ -781,6 +801,8 @@ InkWell(
             ),
           ],
         ),
+        ),
+        ]),
       ),
       // NEW: single merged white card — summary tiles on top, a divider,
       // then the Visits/Orders/Invoices/Collections stat row underneath.
@@ -1166,10 +1188,10 @@ InkWell(
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: const Color(0xFFE8E8EF)),
           boxShadow: const [
-            BoxShadow(color: Color(0x0F1A1833), blurRadius: 18, offset: Offset(0, 6)),
+            BoxShadow(color: Color(0x0D1E1B4B), blurRadius: 8, offset: Offset(0, 2)),
           ],
         ),
         child: Column(
@@ -1183,21 +1205,18 @@ InkWell(
               children: [
                 // (2026-12-10) indigo icon on a soft indigo square, as on the
                 // management dashboard
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF5A4FF0).withOpacity(0.10),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+                SizedBox(
+                  // (2026-12-12) icon straight on the white tile, no inner square
+                  width: 40,
+                  height: 40,
                   child: icon != null
-                      ? Icon(icon, color: const Color(0xFF5A4FF0), size: 24)
+                      ? Icon(icon, color: const Color(0xFF1E1B4B), size: 28)
                       : (image != null
                           ? Padding(
-                              padding: const EdgeInsets.all(11),
+                              padding: const EdgeInsets.all(6),
                               child: Image.asset(image,
                                   fit: BoxFit.contain,
-                                  color: const Color(0xFF5A4FF0)))
+                                  color: const Color(0xFF1E1B4B)))
                           : const SizedBox.shrink()),
                 ),
                 if (badge > 0)

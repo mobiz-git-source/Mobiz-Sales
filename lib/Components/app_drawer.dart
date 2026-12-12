@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mobizapp/Models/appstate.dart';
+import 'package:mobizapp/confg/brand.dart';
 
-/// (2026-12-10) The side menu of the sales / driver home pages, in the
-/// management dashboard's style (ink header with initials, indigo icons).
+/// (2026-12-12) The side menu of the sales / driver home pages, in the ERP side
+/// menu's look: deep purple gradient, initials avatar, the current page marked
+/// with a lavender bar on its left.
 class AppDrawer extends StatelessWidget {
   final String version;
   final VoidCallback? onPrinter;
@@ -17,10 +19,7 @@ class AppDrawer extends StatelessWidget {
     this.extra = const [],
   });
 
-  static const _ink = Color(0xFF1A1833);
-  static const _indigo = Color(0xFF5A4FF0);
-  static const _text = Color(0xFF1C1B2E);
-  static const _rose = Color(0xFFE5484D);
+  static const _rose = Color(0xFFFF8A8F);
 
   @override
   Widget build(BuildContext context) {
@@ -36,80 +35,119 @@ class AppDrawer extends StatelessWidget {
             .map((x) => x[0].toUpperCase())
             .join();
 
-    Widget item(IconData icon, String label, VoidCallback onTap, {bool danger = false}) {
-      return ListTile(
-        leading: Icon(icon, color: danger ? _rose : _indigo),
-        title: Text(label,
-            style: TextStyle(
-                fontSize: 15, fontWeight: FontWeight.w500, color: danger ? _rose : _text)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-        onTap: onTap,
+    Widget item(IconData icon, String label, VoidCallback onTap,
+        {bool danger = false, bool active = false}) {
+      final fg = danger ? _rose : (active ? Colors.white : const Color(0xFFD9D6F5));
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: Material(
+          color: active ? const Color(0x477C6CFF) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              decoration: active
+                  ? const BoxDecoration(
+                      border: Border(left: BorderSide(color: Brand.lavender, width: 3)))
+                  : null,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              child: Row(children: [
+                Icon(icon, color: danger ? _rose : (active ? Brand.lavender : fg), size: 21),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                          color: fg)),
+                ),
+              ]),
+            ),
+          ),
+        ),
       );
     }
 
     return Drawer(
       width: w < 420 ? w * 0.82 : 340,
-      backgroundColor: Colors.white,
+      backgroundColor: Brand.ink,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.horizontal(right: Radius.circular(24))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 24, 20, 22),
-            decoration: const BoxDecoration(
-              color: _ink,
-              borderRadius: BorderRadius.only(topRight: Radius.circular(24)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(colors: [Color(0xFF7C73FF), _indigo]),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Brand.ink, Brand.ink2],
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 24, 20, 18),
+              child: Row(
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withOpacity(0.10),
+                      border: Border.all(color: Brand.lavender.withOpacity(0.55)),
+                    ),
+                    child: Text(initials,
+                        style: const TextStyle(
+                            color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
                   ),
-                  child: Text(initials,
-                      style: const TextStyle(
-                          color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(height: 14),
-                Text(name.isEmpty ? 'Mobiz' : name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
-                if (email.isNotEmpty)
-                  Text(email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFB9B6E0), fontSize: 12.5)),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name.isEmpty ? 'Mobiz' : name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700)),
+                        if (email.isNotEmpty)
+                          Text(email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Brand.subOnDark, fontSize: 12.5)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          for (final e in extra)
-            item(e.icon, e.label, () {
-              Navigator.pop(context);
-              e.onTap();
-            }),
-          if (onPrinter != null)
-            item(Icons.print_outlined, 'Printer', () {
-              Navigator.pop(context);
-              onPrinter!();
-            }),
-          const Spacer(),
-          item(Icons.logout_rounded, 'Log out', onLogout, danger: true),
-          Padding(
-            padding: EdgeInsets.fromLTRB(20, 4, 20, 16 + MediaQuery.of(context).padding.bottom),
-            child: Text('Version $version',
-                style: const TextStyle(color: Color(0xFF77768C), fontSize: 12)),
-          ),
-        ],
+            Divider(height: 1, color: Colors.white.withOpacity(0.08)),
+            const SizedBox(height: 10),
+            item(Icons.home_rounded, 'Home', () => Navigator.pop(context), active: true),
+            for (final e in extra)
+              item(e.icon, e.label, () {
+                Navigator.pop(context);
+                e.onTap();
+              }),
+            if (onPrinter != null)
+              item(Icons.print_outlined, 'Printer', () {
+                Navigator.pop(context);
+                onPrinter!();
+              }),
+            const Spacer(),
+            Divider(height: 1, color: Colors.white.withOpacity(0.08)),
+            const SizedBox(height: 6),
+            item(Icons.logout_rounded, 'Log out', onLogout, danger: true),
+            Padding(
+              padding: EdgeInsets.fromLTRB(26, 4, 20, 16 + MediaQuery.of(context).padding.bottom),
+              child: Text('Version $version',
+                  style: const TextStyle(color: Color(0xFF8E8AC0), fontSize: 12)),
+            ),
+          ],
+        ),
       ),
     );
   }

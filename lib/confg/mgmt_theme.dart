@@ -31,7 +31,7 @@ class MPrivacy {
 /// Colours from the design note.
 class MC {
   MC._();
-  static const ink = Color(0xFF1A1833); // top area, selected chips
+  static const ink = Color(0xFF1E1B4B); // top area, selected chips
   // (2026-12-09) the page is white now (the grey page was not liked); cards are
   // white with a hairline border and a very soft shadow, inputs / chips use
   // [surface].
@@ -39,7 +39,7 @@ class MC {
   static const card = Colors.white;
   static const surface = Color(0xFFF4F5F9); // search boxes, unselected chips
   static const hairline = Color(0xFFE8E8EF);
-  static const indigo = Color(0xFF5A4FF0); // bars, links
+  static const indigo = Color(0xFF4F46E5); // bars, links
   static const saffron = Color(0xFFF2A93B); // selected period, needs a decision
   static const teal = Color(0xFF12A594); // up, collected
   static const rose = Color(0xFFE5484D); // down, late, overdue

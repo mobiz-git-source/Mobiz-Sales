@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:blue_thermal_printer/blue_thermal_printer.dart';
 import 'package:flutter/material.dart';
+import 'package:mobizapp/confg/brand.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
@@ -63,6 +64,65 @@ class _SaleInvoiceScrreenState extends State<SaleInvoiceScrreen> {
 
   int? id;
   String? name;
+
+  // (2026-12-12) Cash / Credit / Bill to bill filter; the server filters
+  String _billFilter = 'ALL';
+  int _gen = 0; // a load started before the filter changed is dropped
+
+  static const _billModes = [
+    ('ALL', 'All'),
+    ('CASH', 'Cash'),
+    ('CREDIT', 'Credit'),
+    ('BILLTOBILL', 'Bill to bill'),
+  ];
+
+  void _setBillFilter(String mode) {
+    if (mode == _billFilter) return;
+    _gen++;
+    setState(() {
+      _billFilter = mode;
+      currentPage = 1;
+      _hasMore = true;
+      vanSales.clear();
+      isLoading = false;
+      _initDone = false;
+    });
+    final q = _searchController.text.trim();
+    _fetchVanSales(currentPage, searchQuery: q.isEmpty ? null : q);
+  }
+
+  Widget _billFilterBar() {
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
+        children: [
+          for (final m in _billModes)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                label: Text(m.$2),
+                selected: _billFilter == m.$1,
+                onSelected: (_) => _setBillFilter(m.$1),
+                showCheckmark: false,
+                labelStyle: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: _billFilter == m.$1 ? Colors.white : Brand.ink),
+                selectedColor: Brand.ink,
+                backgroundColor: Brand.soft,
+                side: BorderSide(
+                    color: _billFilter == m.$1 ? Brand.ink : Brand.line),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20)),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -166,6 +226,7 @@ class _SaleInvoiceScrreenState extends State<SaleInvoiceScrreen> {
     setState(() {
       isLoading = true;
     });
+    final gen = _gen;
 
     try {
       final Uri apiUrl;
@@ -177,16 +238,19 @@ class _SaleInvoiceScrreenState extends State<SaleInvoiceScrreen> {
                 "van_id=${AppState().vanId}&"
                 "user_id=${AppState().userId}&"
                 "page=$page&"
-                "value=$searchQuery");
+                "bill_mode=$_billFilter&"
+                "value=${Uri.encodeQueryComponent(searchQuery)}");
       } else {
         apiUrl = Uri.parse("${RestDatasource().BASE_URL}/api/vansale.index?"
             "store_id=${AppState().storeId}&"
             "van_id=${AppState().vanId}&"
             "user_id=${AppState().userId}&"
+            "bill_mode=$_billFilter&"
             "page=$page");
       }
 
       final http.Response response = await http.get(apiUrl);
+      if (gen != _gen || !mounted) return; // the filter changed meanwhile
 
       if (response.statusCode == 200) {
         print(response.request);
@@ -207,14 +271,18 @@ class _SaleInvoiceScrreenState extends State<SaleInvoiceScrreen> {
       }
     } catch (e) {
       print(e);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error loading data: $e')),
-      );
+      if (gen == _gen && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error loading data: $e')),
+        );
+      }
     } finally {
-      setState(() {
-        isLoading = false;
-        _initDone = true;
-      });
+      if (gen == _gen && mounted) {
+        setState(() {
+          isLoading = false;
+          _initDone = true;
+        });
+      }
     }
   }
 
@@ -296,6 +364,7 @@ class _SaleInvoiceScrreenState extends State<SaleInvoiceScrreen> {
           padding: const EdgeInsets.symmetric(horizontal: 10.0),
           child: Column(
             children: [
+              _billFilterBar(),
               if (_isSearching &&
                   vanSales.isEmpty &&
                   _searchController.text.isNotEmpty)
@@ -473,15 +542,23 @@ class _SaleInvoiceScrreenState extends State<SaleInvoiceScrreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Tooltip(
-                  message: data.invoiceNo!,
-                  child: Text(
-                    '${data.invoiceNo!} | ${DateHelper.displayDate(data.inDate)} ${data.inTime}',
-                    style: TextStyle(
-                      fontSize: AppConfig.textCaption3Size,
-                      height: 1.1,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Tooltip(
+                        message: data.invoiceNo!,
+                        child: Text(
+                          '${data.invoiceNo!} | ${DateHelper.displayDate(data.inDate)} ${data.inTime}',
+                          style: TextStyle(
+                            fontSize: AppConfig.textCaption3Size,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    BillModeChip(data.billMode),
+                  ],
                 ),
                            Text(
                   data.customer?.firstOrNull?.name ?? '',
